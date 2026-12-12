@@ -29,6 +29,8 @@ export interface MidiHandlers {
   /** Mod wheel (CC 1), 0–1. */
   modWheel: (amount: number) => void
   allNotesOff: () => void
+  /** Any control change (value 0–1), first: true if it was used, which skips the built-in meaning. */
+  controlChange?: (cc: number, value: number) => boolean
 }
 
 export const BEND_RANGES = [2, 7, 12]
@@ -183,6 +185,7 @@ export function useMidi(handlers: MidiHandlers) {
           return h.current.pitchBend((v / 8192) * bendRange * 100)
         }
         case 0xb0:
+          if (h.current.controlChange?.(d1, d2 / 127)) return
           switch (d1) {
             case 1:
               modded = d2 > 0

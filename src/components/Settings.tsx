@@ -1,12 +1,20 @@
 import { useState } from 'react'
 import { BUFFER_OPTIONS, loadBuffer, saveBuffer } from '../audioSettings'
 import { BEND_RANGES, type useMidi } from '../midi'
+import { knobName, type MidiLearn } from '../midiLearn'
 import { Segmented, Toggle } from './controls'
 import { Sheet } from './PresetBar'
 
 type Midi = ReturnType<typeof useMidi>
 
-export function Settings({ onClose, midi }: { onClose: () => void; midi: Midi }) {
+interface Props {
+  onClose: () => void
+  midi: Midi
+  learn: MidiLearn
+  onStartLearn: () => void
+}
+
+export function Settings({ onClose, midi, learn, onStartLearn }: Props) {
   const [buffer] = useState(loadBuffer)
   return (
     <Sheet title="Settings" onClose={onClose}>
@@ -29,6 +37,7 @@ export function Settings({ onClose, midi }: { onClose: () => void; midi: Midi })
 
         <h4 className="preset-group">MIDI</h4>
         <MidiSettings midi={midi} />
+        {midi.status === 'ready' && <KnobAssignments learn={learn} onStartLearn={onStartLearn} />}
       </div>
     </Sheet>
   )
@@ -100,6 +109,44 @@ function MidiSettings({ midi }: { midi: Midi }) {
           </p>
         </>
       )}
+    </>
+  )
+}
+
+function KnobAssignments({ learn, onStartLearn }: { learn: MidiLearn; onStartLearn: () => void }) {
+  const entries = Object.entries(learn.map)
+    .map(([cc, id]) => ({ cc: Number(cc), id }))
+    .sort((a, b) => a.cc - b.cc)
+  return (
+    <>
+      <h4 className="preset-group">MIDI knobs</h4>
+      <p className="hint">
+        Let knobs and sliders on your MIDI device turn the knobs here. Tap Learn, tap a knob, then move a control. A
+        control assigned to a knob no longer does its usual job (the mod wheel stops adding vibrato).
+      </p>
+      {entries.length > 0 && (
+        <ul className="cc-list">
+          {entries.map(({ cc, id }) => (
+            <li key={cc}>
+              <span className="cc-num">CC {cc}</span>
+              <span className="cc-name">{knobName(id)}</span>
+              <button type="button" className="icon-btn" onClick={() => learn.unassign(cc)} aria-label={`Remove CC ${cc} from ${knobName(id)}`}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="form-actions">
+        {entries.length > 0 && (
+          <button type="button" className="text-btn" onClick={learn.clear}>
+            Clear all
+          </button>
+        )}
+        <button type="button" className="primary-btn" onClick={onStartLearn}>
+          Learn
+        </button>
+      </div>
     </>
   )
 }

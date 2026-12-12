@@ -21,6 +21,7 @@ src/
 ├── App.tsx               App shell: patch state, engine lifecycle, tabs, wiring of keyboard/MIDI/presets
 ├── audioSettings.ts      Audio buffer size (latency hint) setting
 ├── midi.ts               useMidi hook: Web MIDI access, devices, channel filter, message parsing
+├── midiLearn.ts          MIDI learn: CC → knob assignments; knobs register as "<Card title>/<label>"
 ├── storage.ts            localStorage (user patches, current patch) and share links (#p=… in the URL)
 ├── synth/
 │   ├── patch.ts          Patch type, DEFAULT_PATCH, normalizePatch (validates saved/shared patches)
@@ -46,6 +47,7 @@ public/                   Static assets (favicon)
 - **A new sound parameter:** add it to `Patch` and the defaults in `synth/patch.ts` and make sure `normalizePatch` handles it. Apply it in `synth/engine.ts`, either per voice in `Voice` or globally in `applyGlobals`, then add a control in `components/Sections.tsx`.
 - **A new preset:** `synth/presets.ts`.
 - **A new MIDI message or controller:** the `onMessage` switch in `midi.ts`, plus a handler in `MidiHandlers`. `App.tsx` wires those handlers to the engine.
+- **A new knob:** put it inside a `Card`. Its MIDI learn ID is the card title plus the knob label, so that pair must be unique, and renaming either one drops any saved CC assignment for that knob.
 - **A new setting:** `components/Settings.tsx`. Store it in `localStorage` with a `synthlab.*` key, the way `audioSettings.ts` and `midi.ts` do.
 
 ## Conventions

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Envelope, Wave } from '../synth/patch'
 import { fmt } from './format'
 import { Knob } from './Knob'
+import { KnobScope } from '../midiLearn'
 
 export function Card({ title, children, right, className }: { title: string; children: ReactNode; right?: ReactNode; className?: string }) {
   return (
@@ -10,7 +11,9 @@ export function Card({ title, children, right, className }: { title: string; chi
         <h3>{title}</h3>
         {right}
       </header>
-      <div className="card-body">{children}</div>
+      <div className="card-body">
+        <KnobScope value={title}>{children}</KnobScope>
+      </div>
     </section>
   )
 }

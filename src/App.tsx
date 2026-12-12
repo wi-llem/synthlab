@@ -7,6 +7,7 @@ import { Scope } from './components/Scope'
 import { Settings } from './components/Settings'
 import { AmpSection, FilterSection, FxSection, LfoSection, OscSection, type Edit } from './components/Sections'
 import { useMidi } from './midi'
+import { knobName, MidiLearnProvider, useMidiLearn } from './midiLearn'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
 import { SynthEngine } from './synth/engine'
 import { DEFAULT_PATCH, patchesEqual, type Patch } from './synth/patch'
@@ -186,7 +187,17 @@ export default function App() {
   const noteOn = useCallback((n: number, v: number) => ensureEngine().noteOn(n, v), [ensureEngine])
   const noteOff = useCallback((n: number) => engineRef.current?.noteOff(n), [])
 
+  const { learn, controlChange } = useMidiLearn((cc, id) => setToast(`CC ${cc} → ${knobName(id)}`))
+  const { learning, setLearning } = learn
+  useEffect(() => {
+    if (!learning) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setLearning(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [learning, setLearning])
+
   const midi = useMidi({
+    controlChange,
     noteOn,
     noteOff,
     sustain: (down) => engineRef.current?.setSustain(down),
@@ -196,7 +207,8 @@ export default function App() {
   })
 
   return (
-    <div className="app">
+    <MidiLearnProvider value={learn}>
+    <div className={`app${learning ? ' learning' : ''}`}>
       <header className="top">
         <div className="brand" aria-label="SynthLab">
           <span className="brand-mark">◢</span>
@@ -205,6 +217,17 @@ export default function App() {
           </span>
         </div>
         <Scope waveform={engine?.waveform ?? null} />
+        {(midi.status === 'ready' || learning) && (
+          <button
+            type="button"
+            className={`icon-btn panic learn-btn${learning ? ' on' : ''}`}
+            onClick={() => setLearning(!learning)}
+            aria-pressed={learning}
+            title="MIDI learn: assign controls on your MIDI device to knobs"
+          >
+            Learn
+          </button>
+        )}
         <button type="button" className="icon-btn panic" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
           ⚙
         </button>
@@ -257,12 +280,35 @@ export default function App() {
       {!audioOn && (
         <div className="audio-hint">{midi.notes.size ? 'Tap anywhere to start the sound' : 'Tap a key to start the sound'}</div>
       )}
-      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} midi={midi} />}
+      {learning && (
+        <div className="learn-bar" role="status">
+          <span>
+            {learn.armed
+              ? `Move a knob or slider on your MIDI device for ${knobName(learn.armed)}`
+              : 'MIDI learn: tap a knob, then move a control on your MIDI device'}
+          </span>
+          <button type="button" onClick={() => setLearning(false)}>
+            Done
+          </button>
+        </div>
+      )}
+      {settingsOpen && (
+        <Settings
+          onClose={() => setSettingsOpen(false)}
+          midi={midi}
+          learn={learn}
+          onStartLearn={() => {
+            setSettingsOpen(false)
+            setLearning(true)
+          }}
+        />
+      )}
       {toast && (
         <div className="toast" role="status">
           {toast}
         </div>
       )}
     </div>
+    </MidiLearnProvider>
   )
 }

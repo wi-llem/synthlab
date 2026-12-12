@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useKnobScope, useMidiLearnContext } from '../midiLearn'
 
 export type Curve = 'lin' | 'log' | 'pow'
 
@@ -80,6 +81,26 @@ export function Knob(props: KnobProps) {
     if (v !== propsRef.current.value) propsRef.current.onChange(v)
   }
 
+  // MIDI learn: a controller can drive this knob.
+  const learn = useMidiLearnContext()
+  const scope = useKnobScope()
+  const learnId = `${scope}/${label}`
+  const register = learn?.register
+  useEffect(
+    () =>
+      register?.(learnId, {
+        setPos: (p) => {
+          if (!propsRef.current.disabled) setPos(p)
+        },
+      }),
+    // setPos only reads propsRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [register, learnId],
+  )
+  const learning = !!learn?.learning
+  const armed = learning && learn?.armed === learnId
+  const cc = learning ? Object.entries(learn.map).find(([, id]) => id === learnId)?.[0] : undefined
+
   // Wheel needs a non-passive listener to stop the page from scrolling.
   useEffect(() => {
     const el = ref.current
@@ -97,6 +118,11 @@ export function Knob(props: KnobProps) {
   }, [])
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (learning) {
+      e.preventDefault()
+      learn.arm(learnId)
+      return
+    }
     if (disabled || drag.current) return
     e.preventDefault()
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -132,6 +158,13 @@ export function Knob(props: KnobProps) {
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (learning) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        learn.arm(learnId)
+      }
+      return
+    }
     const steps = props.steps
     const inc = steps ? 1 / (steps.length - 1) : e.shiftKey ? 0.002 : 0.01
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') setPos(pos + inc)
@@ -149,10 +182,10 @@ export function Knob(props: KnobProps) {
   return (
     <div
       ref={ref}
-      className={`knob${dragging ? ' dragging' : ''}${disabled ? ' disabled' : ''}`}
+      className={`knob${dragging ? ' dragging' : ''}${disabled ? ' disabled' : ''}${learning ? ' learn' : ''}${armed ? ' armed' : ''}`}
       role="slider"
-      tabIndex={disabled ? -1 : 0}
-      aria-label={label}
+      tabIndex={disabled && !learning ? -1 : 0}
+      aria-label={learning ? `${label}: ${armed ? 'move a MIDI control to assign it' : cc ? `assigned to CC ${cc}` : 'tap to assign a MIDI control'}` : label}
       aria-valuetext={text}
       aria-valuenow={value}
       aria-valuemin={props.steps ? props.steps[0] : props.min}
@@ -177,6 +210,7 @@ export function Knob(props: KnobProps) {
       </svg>
       <div className="knob-text">{dragging ? text : label}</div>
       <div className="knob-sub">{dragging ? label : text}</div>
+      {learning && (cc || armed) && <div className="knob-cc">{armed ? '…' : `CC ${cc}`}</div>}
     </div>
   )
 }
