@@ -4,6 +4,7 @@ import './App.css'
 import { Keyboard } from './components/Keyboard'
 import { PresetBar } from './components/PresetBar'
 import { Scope } from './components/Scope'
+import { Settings } from './components/Settings'
 import { AmpSection, FilterSection, FxSection, LfoSection, OscSection, type Edit } from './components/Sections'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
 import { SynthEngine } from './synth/engine'
@@ -36,6 +37,7 @@ export default function App() {
   const [engine, setEngine] = useState<SynthEngine | null>(null)
   const [audioOn, setAudioOn] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const { patch, source } = state
   const patchRef = useRef(patch)
   const engineRef = useRef<SynthEngine | null>(null)
@@ -193,6 +195,9 @@ export default function App() {
           </span>
         </div>
         <Scope waveform={engine?.waveform ?? null} />
+        <button type="button" className="icon-btn panic" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
+          ⚙
+        </button>
         <button type="button" className="icon-btn panic" onClick={() => engine?.allNotesOff()} aria-label="Stop all notes" title="Stop all notes">
           ■
         </button>
@@ -240,6 +245,7 @@ export default function App() {
       <Keyboard onNoteOn={noteOn} onNoteOff={noteOff} />
 
       {!audioOn && <div className="audio-hint">Tap a key to start the sound</div>}
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
       {toast && (
         <div className="toast" role="status">
           {toast}

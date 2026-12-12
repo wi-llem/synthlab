@@ -20,7 +20,7 @@ import type { Envelope, FilterType, Lfo, Patch } from './patch'
  * buses to its parameters. Tone.js provides the effects.
  */
 
-const MAX_VOICES = 10
+const MAX_VOICES = 8
 const VOICE_HEADROOM = 0.36
 
 type LfoNodes = { osc: OscillatorNode; out: GainNode; dest: Lfo['dest'] | null }
@@ -319,6 +319,7 @@ export class SynthEngine {
   private limiter: Tone.Limiter
   private reverbTimer: ReturnType<typeof setTimeout> | undefined
   private reverbDecay: number
+  private chainKey: string | null = null
 
   constructor(patch: Patch, destination: Tone.InputNode = Tone.getDestination()) {
     this.patch = patch
@@ -347,20 +348,19 @@ export class SynthEngine {
     })
 
     const fx = patch.fx
-    this.drive = new Tone.Distortion({ distortion: fx.drive.amount, oversample: '2x', wet: 0 })
+    this.drive = new Tone.Distortion({ distortion: fx.drive.amount, oversample: '2x' })
     this.driveTrim = new Tone.Gain(1)
-    this.chorus = new Tone.Chorus({ frequency: fx.chorus.rate, delayTime: 3.5, depth: fx.chorus.depth, spread: 180, wet: 0 }).start()
-    this.phaser = new Tone.Phaser({ frequency: fx.phaser.rate, octaves: fx.phaser.octaves, baseFrequency: 350, Q: 6, wet: 0 })
-    this.delay = new Tone.FeedbackDelay({ delayTime: fx.delay.time, feedback: fx.delay.feedback, maxDelay: 2, wet: 0 })
-    this.pingPong = new Tone.PingPongDelay({ delayTime: fx.delay.time, feedback: fx.delay.feedback, maxDelay: 2, wet: 0 })
+    this.chorus = new Tone.Chorus({ frequency: fx.chorus.rate, delayTime: 3.5, depth: fx.chorus.depth, spread: 180 }).start()
+    this.phaser = new Tone.Phaser({ frequency: fx.phaser.rate, octaves: fx.phaser.octaves, baseFrequency: 350, Q: 6 })
+    this.delay = new Tone.FeedbackDelay({ delayTime: fx.delay.time, feedback: fx.delay.feedback, maxDelay: 2 })
+    this.pingPong = new Tone.PingPongDelay({ delayTime: fx.delay.time, feedback: fx.delay.feedback, maxDelay: 2 })
     this.reverbDecay = fx.reverb.decay
-    this.reverb = new Tone.Reverb({ decay: fx.reverb.decay, preDelay: 0.02, wet: 0 })
+    this.reverb = new Tone.Reverb({ decay: fx.reverb.decay, preDelay: 0.02 })
     this.master = new Tone.Gain(1)
     this.limiter = new Tone.Limiter(-1)
     this.waveform = new Tone.Waveform(1024)
 
-    Tone.connect(this.panner, this.drive)
-    Tone.connectSeries(this.drive, this.driveTrim, this.chorus, this.phaser, this.delay, this.pingPong, this.reverb, this.master, this.limiter)
+    Tone.connect(this.master, this.limiter)
     this.limiter.connect(destination)
     this.master.connect(this.waveform)
 
@@ -397,22 +397,24 @@ export class SynthEngine {
 
     // Effects
     const fx = p.fx
-    this.drive.distortion = fx.drive.amount
-    this.drive.wet.rampTo(fx.drive.on ? fx.drive.mix : 0, 0.03)
-    this.driveTrim.gain.rampTo(fx.drive.on ? 1 - 0.55 * fx.drive.amount * fx.drive.mix : 1, 0.03)
+    // These setters rebuild curves or filters: only when the value changes.
+    if (this.drive.distortion !== fx.drive.amount) this.drive.distortion = fx.drive.amount
+    this.wireEffects(p)
+    this.drive.wet.rampTo(fx.drive.mix, 0.03)
+    this.driveTrim.gain.rampTo(1 - 0.55 * fx.drive.amount * fx.drive.mix, 0.03)
     this.chorus.frequency.rampTo(fx.chorus.rate, 0.05)
-    this.chorus.depth = fx.chorus.depth
-    this.chorus.wet.rampTo(fx.chorus.on ? fx.chorus.mix : 0, 0.03)
+    if (this.chorus.depth !== fx.chorus.depth) this.chorus.depth = fx.chorus.depth
+    this.chorus.wet.rampTo(fx.chorus.mix, 0.03)
     this.phaser.frequency.rampTo(fx.phaser.rate, 0.05)
-    this.phaser.octaves = fx.phaser.octaves
-    this.phaser.wet.rampTo(fx.phaser.on ? fx.phaser.mix : 0, 0.03)
+    if (this.phaser.octaves !== fx.phaser.octaves) this.phaser.octaves = fx.phaser.octaves
+    this.phaser.wet.rampTo(fx.phaser.mix, 0.03)
     for (const d of [this.delay, this.pingPong]) {
       d.delayTime.rampTo(fx.delay.time, 0.08)
       d.feedback.rampTo(fx.delay.feedback, 0.03)
     }
-    this.delay.wet.rampTo(fx.delay.on && !fx.delay.pingPong ? fx.delay.mix : 0, 0.03)
-    this.pingPong.wet.rampTo(fx.delay.on && fx.delay.pingPong ? fx.delay.mix : 0, 0.03)
-    this.reverb.wet.rampTo(fx.reverb.on ? fx.reverb.mix : 0, 0.03)
+    this.delay.wet.rampTo(fx.delay.mix, 0.03)
+    this.pingPong.wet.rampTo(fx.delay.mix, 0.03)
+    this.reverb.wet.rampTo(fx.reverb.mix, 0.03)
     if (fx.reverb.decay !== this.reverbDecay) {
       // Regenerating the impulse response is expensive: wait until the knob rests.
       this.reverbDecay = fx.reverb.decay
@@ -421,6 +423,31 @@ export class SynthEngine {
         this.reverb.decay = this.reverbDecay
       }, 250)
     }
+  }
+
+  /**
+   * Only effects that are on are in the signal path. An effect left in it
+   * with its mix at 0 still costs its full processing, which on phones is
+   * enough to make the audio thread miss its deadlines (crackles); one that is
+   * disconnected is not rendered at all.
+   */
+  private wireEffects(p: Patch) {
+    const fx = p.fx
+    const chain: { key: string; nodes: Tone.ToneAudioNode[] }[] = [
+      { key: 'drive', nodes: fx.drive.on ? [this.drive, this.driveTrim] : [] },
+      { key: 'chorus', nodes: fx.chorus.on ? [this.chorus] : [] },
+      { key: 'phaser', nodes: fx.phaser.on ? [this.phaser] : [] },
+      { key: fx.delay.pingPong ? 'pingpong' : 'delay', nodes: fx.delay.on ? [fx.delay.pingPong ? this.pingPong : this.delay] : [] },
+      { key: 'reverb', nodes: fx.reverb.on ? [this.reverb] : [] },
+    ]
+    const key = chain.filter((c) => c.nodes.length).map((c) => c.key).join('>')
+    if (key === this.chainKey) return
+    this.chainKey = key
+    this.panner.disconnect()
+    for (const n of [this.drive, this.driveTrim, this.chorus, this.phaser, this.delay, this.pingPong, this.reverb]) n.disconnect()
+    const nodes = chain.flatMap((c) => c.nodes)
+    Tone.connect(this.panner, nodes[0] ?? this.master)
+    if (nodes.length) Tone.connectSeries(...nodes, this.master)
   }
 
   private applyLfo(l: LfoNodes, cfg: Lfo, t: number) {

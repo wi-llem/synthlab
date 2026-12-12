@@ -628,6 +628,16 @@
   font-size: 18px;
 }
 
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings .preset-group {
+  margin-top: 4px;
+}
+
 .empty,
 .hint {
   margin: 0;

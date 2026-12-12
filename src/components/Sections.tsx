@@ -178,7 +178,7 @@ export function FxSection({ patch: p, edit }: Props) {
       </Card>
       <Card title="Reverb" className={`accent-fx${fx.reverb.on ? '' : ' off'}`} right={<Toggle label="Reverb on" on={fx.reverb.on} onChange={(v) => edit((d) => void (d.fx.reverb.on = v))} />}>
         <Knobs>
-          <Knob label="Size" value={fx.reverb.decay} min={0.2} max={12} curve="pow" format={fmt.time} defaultValue={D.fx.reverb.decay} onChange={(v) => edit((d) => void (d.fx.reverb.decay = v))} />
+          <Knob label="Size" value={fx.reverb.decay} min={0.2} max={6} curve="pow" format={fmt.time} defaultValue={D.fx.reverb.decay} onChange={(v) => edit((d) => void (d.fx.reverb.decay = v))} />
           <Knob label="Mix" value={fx.reverb.mix} min={0} max={1} format={fmt.pct} defaultValue={D.fx.reverb.mix} onChange={(v) => edit((d) => void (d.fx.reverb.mix = v))} />
         </Knobs>
       </Card>

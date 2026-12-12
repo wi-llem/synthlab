@@ -228,7 +228,7 @@ export function normalizePatch(input: unknown): Patch {
       },
       reverb: {
         on: bool(rv?.on, d.fx.reverb.on),
-        decay: clamp(rv?.decay, 0.2, 12, d.fx.reverb.decay),
+        decay: clamp(rv?.decay, 0.2, 6, d.fx.reverb.decay),
         mix: clamp(rv?.mix, 0, 1, d.fx.reverb.mix),
       },
     },

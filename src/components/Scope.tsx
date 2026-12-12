@@ -12,9 +12,12 @@ export function Scope({ waveform }: { waveform: Tone.Waveform | null }) {
     if (!g) return
     let raf = 0
     const color = getComputedStyle(c).color
-    const draw = () => {
+    let last = 0
+    const draw = (now = 0) => {
       raf = requestAnimationFrame(draw)
-      if (document.hidden) return
+      // 30 fps is plenty, and leaves the phone's CPU to the audio.
+      if (document.hidden || now - last < 30) return
+      last = now
       const dpr = window.devicePixelRatio || 1
       const w = c.clientWidth * dpr
       const h = c.clientHeight * dpr

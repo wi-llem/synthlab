@@ -12,7 +12,7 @@ A mobile-first FM synthesizer you design yourself, in the browser. Pick waveform
 - **20 factory presets** in five groups: keys, bells & mallets, bass, leads, pads & FX.
 - **Your patches**: save them in the browser (`localStorage`); **Share** copies a link that carries the whole patch in its URL hash.
 - **Playing**: a multitouch keyboard. Touch lower on a key for a louder note, slide across keys for a glissando, and use −/+ to change octave. On a computer, keys `A W S E D F T G Y H U J K O L P` play a chromatic run from C and `Z`/`X` change octave.
-- A scope of the output and a stop-all button.
+- A scope of the output, a stop-all button, and a setting for the audio buffer size (⚙): phones default to a larger buffer, for fewer dropouts at a few milliseconds more latency.
 
 Knobs respond to vertical (or horizontal) drags, the mouse wheel and the arrow keys. Hold Shift for fine steps. Double-tap a knob to reset it.
 
@@ -45,6 +45,6 @@ modulator ─► mod envelope ─► index (Hz of deviation) ─► carrier.freq
 carriers + noise ─► filter (1–2 biquads) ─► amp envelope ─► voice bus
 ```
 
-The filter envelope and cutoff LFO drive the biquads' `detune` (in cents), so their sweeps are exponential. The two LFOs are shared by all voices: each feeds a bus (pitch, cutoff or FM index) that every voice connects to its parameters, or modulates the global tremolo gain or panner directly. After the voices, [Tone.js](https://tonejs.github.io/) runs the effects (drive → chorus → phaser → delay → reverb), then a master gain and a limiter.
+The filter envelope and cutoff LFO drive the biquads' `detune` (in cents), so their sweeps are exponential. The two LFOs are shared by all voices: each feeds a bus (pitch, cutoff or FM index) that every voice connects to its parameters, or modulates the global tremolo gain or panner directly. After the voices, [Tone.js](https://tonejs.github.io/) runs the effects (drive → chorus → phaser → delay → reverb), then a master gain and a limiter. Only effects that are on are in the signal path: one left in with its mix at 0 still costs its full processing, which on a phone is enough to make the audio crackle.
 
 The audio graph is created on the first tap or key press, since browsers only start audio after a user gesture. On iOS the page asks for the `playback` audio session, so it plays even with the silent switch on (Safari 17+).

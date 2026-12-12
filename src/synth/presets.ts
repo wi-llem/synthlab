@@ -83,7 +83,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 6000, keyTrack: 0 },
         amp: { velocity: 0.4, env: { attack: 0.005, decay: 7, sustain: 0, release: 6 } },
         lfo2: { wave: 'sine', rate: 0.15, depth: 0.6, dest: 'pan' },
-        fx: { ...fx.off, reverb: { on: true, decay: 7, mix: 0.45 } },
+        fx: { ...fx.off, reverb: { on: true, decay: 4.5, mix: 0.5 } },
       }),
     ],
   },
@@ -181,7 +181,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 900, resonance: 0.2, envAmount: 1.3, keyTrack: 0.3, env: { attack: 1.5, decay: 2, sustain: 0.6, release: 2 } },
         amp: { velocity: 0.2, env: { attack: 1.1, decay: 1, sustain: 0.9, release: 2.5 } },
         lfo2: { wave: 'sine', rate: 0.2, depth: 0.15, dest: 'cutoff' },
-        fx: { ...fx.off, chorus: { on: true, rate: 0.5, depth: 0.6, mix: 0.45 }, reverb: { on: true, decay: 5, mix: 0.4 } },
+        fx: { ...fx.off, chorus: { on: true, rate: 0.5, depth: 0.6, mix: 0.45 }, reverb: { on: true, decay: 3.5, mix: 0.4 } },
       }),
       makePatch({
         name: 'Glass Pad',
@@ -191,7 +191,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0.2, env: { attack: 1.4, decay: 1, sustain: 0.85, release: 3 } },
         lfo1: { wave: 'triangle', rate: 0.12, depth: 0.25, dest: 'index' },
         lfo2: { wave: 'sine', rate: 0.25, depth: 0.5, dest: 'pan' },
-        fx: { ...fx.off, delay: { on: true, time: 0.5, feedback: 0.4, pingPong: true, mix: 0.2 }, reverb: { on: true, decay: 6, mix: 0.45 } },
+        fx: { ...fx.off, delay: { on: true, time: 0.5, feedback: 0.4, pingPong: true, mix: 0.2 }, reverb: { on: true, decay: 4, mix: 0.45 } },
       }),
       makePatch({
         name: 'Phase Strings',
