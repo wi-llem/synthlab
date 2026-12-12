@@ -6,6 +6,7 @@ import { PresetBar } from './components/PresetBar'
 import { Scope } from './components/Scope'
 import { Settings } from './components/Settings'
 import { AmpSection, FilterSection, FxSection, LfoSection, OscSection, type Edit } from './components/Sections'
+import { useMidi } from './midi'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
 import { SynthEngine } from './synth/engine'
 import { DEFAULT_PATCH, patchesEqual, type Patch } from './synth/patch'
@@ -185,6 +186,15 @@ export default function App() {
   const noteOn = useCallback((n: number, v: number) => ensureEngine().noteOn(n, v), [ensureEngine])
   const noteOff = useCallback((n: number) => engineRef.current?.noteOff(n), [])
 
+  const midi = useMidi({
+    noteOn,
+    noteOff,
+    sustain: (down) => engineRef.current?.setSustain(down),
+    pitchBend: (cents) => engineRef.current?.setPitchBend(cents),
+    modWheel: (amount) => engineRef.current?.setModWheel(amount),
+    allNotesOff: () => engineRef.current?.allNotesOff(),
+  })
+
   return (
     <div className="app">
       <header className="top">
@@ -242,10 +252,12 @@ export default function App() {
         ))}
       </main>
 
-      <Keyboard onNoteOn={noteOn} onNoteOff={noteOff} />
+      <Keyboard onNoteOn={noteOn} onNoteOff={noteOff} externalNotes={midi.notes} />
 
-      {!audioOn && <div className="audio-hint">Tap a key to start the sound</div>}
-      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} />}
+      {!audioOn && (
+        <div className="audio-hint">{midi.notes.size ? 'Tap anywhere to start the sound' : 'Tap a key to start the sound'}</div>
+      )}
+      {settingsOpen && <Settings onClose={() => setSettingsOpen(false)} midi={midi} />}
       {toast && (
         <div className="toast" role="status">
           {toast}

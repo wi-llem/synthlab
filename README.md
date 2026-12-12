@@ -12,6 +12,7 @@ A mobile-first FM synthesizer you design yourself, in the browser. Pick waveform
 - **20 factory presets** in five groups: keys, bells & mallets, bass, leads, pads & FX.
 - **Your patches**: save them in the browser (`localStorage`); **Share** copies a link that carries the whole patch in its URL hash.
 - **Playing**: a multitouch keyboard. Touch lower on a key for a louder note, slide across keys for a glissando, and use −/+ to change octave. On a computer, keys `A W S E D F T G Y H U J K O L P` play a chromatic run from C and `Z`/`X` change octave.
+- **MIDI**: turn it on in the settings (⚙) to play from MIDI keyboards, with velocity, sustain pedal, pitch bend (±2, 7 or 12 semitones), mod wheel (vibrato) and all-notes-off. Pick one device or all, one channel or all; devices plugged in later are picked up at once. Needs a browser with Web MIDI: Chrome, Edge, Opera or Firefox, not Safari or iOS.
 - A scope of the output, a stop-all button, and a setting for the audio buffer size (⚙): phones default to a larger buffer, for fewer dropouts at a few milliseconds more latency.
 
 Knobs respond to vertical (or horizontal) drags, the mouse wheel and the arrow keys. Hold Shift for fine steps. Double-tap a knob to reset it.
@@ -35,6 +36,7 @@ The app is static: serve `dist/` from any web server. Pushes to `main` deploy it
 | `src/synth/engine.ts` | The audio engine. |
 | `src/synth/presets.ts` | Factory presets. |
 | `src/synth/offline.ts` | Renders a patch faster than real time (`Tone.Offline`), for tests and previews. |
+| `src/midi.ts` | MIDI input (Web MIDI API): access, device and channel choice, and turning messages into notes and controls. |
 | `src/storage.ts` | Saved patches, the current patch, share links. |
 | `src/components/` | Knob, controls, the section panels, keyboard, preset bar, scope. |
 

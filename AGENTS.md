@@ -1,0 +1,55 @@
+# AGENTS.md
+
+SynthLab is a mobile-first, two-operator FM synthesizer that runs in the browser. It's built with React 19, TypeScript and Vite, and uses Tone.js for the effects. You design a sound (a patch), play it from the on-screen keyboard, the computer keyboard or a MIDI keyboard, and save it locally or share it as a link. The app has no backend: it's a static site that deploys to GitHub Pages.
+
+## Commands
+
+```sh
+npm install
+npm run dev      # dev server on http://localhost:5173
+npm run build    # type-check (tsc -b) and production build into dist/
+npm run lint     # oxlint
+```
+
+There's no test suite. To check a change, run `npm run build` and `npm run lint`, then try it in a browser. Audio only starts after a tap or key press.
+
+## File navigation
+
+```
+src/
+├── main.tsx              Entry point: sets up the audio context, then renders <App>
+├── App.tsx               App shell: patch state, engine lifecycle, tabs, wiring of keyboard/MIDI/presets
+├── audioSettings.ts      Audio buffer size (latency hint) setting
+├── midi.ts               useMidi hook: Web MIDI access, devices, channel filter, message parsing
+├── storage.ts            localStorage (user patches, current patch) and share links (#p=… in the URL)
+├── synth/
+│   ├── patch.ts          Patch type, DEFAULT_PATCH, normalizePatch (validates saved/shared patches)
+│   ├── engine.ts         SynthEngine: voices from raw Web Audio nodes, LFOs, FX chain, sustain/bend/vibrato
+│   ├── presets.ts        Factory presets, grouped
+│   └── offline.ts        Faster-than-real-time rendering with Tone.Offline
+├── components/
+│   ├── Sections.tsx      The editor panels: FM, Filter, Amp, LFO, FX
+│   ├── controls.tsx      Shared controls: Card, Segmented, Toggle, WavePicker, EnvelopeEditor
+│   ├── Knob.tsx          Knob control (drag, wheel, arrow keys, double-tap to reset)
+│   ├── Keyboard.tsx      Multitouch on-screen keyboard and computer-keyboard input
+│   ├── PresetBar.tsx     Preset browser, save, share, and the Sheet modal used elsewhere
+│   ├── Settings.tsx      Settings sheet: audio buffer and MIDI
+│   ├── Scope.tsx         Output oscilloscope
+│   └── format.ts         Value formatters for knob labels
+├── App.css, index.css    Styles
+public/                   Static assets (favicon)
+.github/workflows/        GitHub Pages deploy on push to main
+```
+
+## Where to make common changes
+
+- **A new sound parameter:** add it to `Patch` and the defaults in `synth/patch.ts` and make sure `normalizePatch` handles it. Apply it in `synth/engine.ts`, either per voice in `Voice` or globally in `applyGlobals`, then add a control in `components/Sections.tsx`.
+- **A new preset:** `synth/presets.ts`.
+- **A new MIDI message or controller:** the `onMessage` switch in `midi.ts`, plus a handler in `MidiHandlers`. `App.tsx` wires those handlers to the engine.
+- **A new setting:** `components/Settings.tsx`. Store it in `localStorage` with a `synthlab.*` key, the way `audioSettings.ts` and `midi.ts` do.
+
+## Conventions
+
+- Performance matters on phones. Keep effects that are switched off out of the signal path (see `wireEffects`), and don't rebuild audio nodes when a knob moves.
+- Patches loaded from storage or a link are untrusted. Always pass them through `normalizePatch`.
+- Comments explain *why*, not *what*.

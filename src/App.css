@@ -638,6 +638,36 @@
   margin-top: 4px;
 }
 
+.settings .preset-group ~ .preset-group {
+  margin-top: 14px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  font-size: 14px;
+}
+
+.setting-row .segmented {
+  flex: 0 1 200px;
+}
+
+.setting-row select {
+  flex: 0 1 220px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* no zoom on iOS */
+}
+
 .empty,
 .hint {
   margin: 0;

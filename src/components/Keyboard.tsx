@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 interface Props {
   onNoteOn: (note: number, velocity: number) => void
   onNoteOff: (note: number) => void
+  /** Notes played elsewhere (MIDI), shown as pressed. */
+  externalNotes?: ReadonlySet<number>
 }
 
 const BLACK = new Set([1, 3, 6, 8, 10])
@@ -14,7 +16,7 @@ const KEYMAP: Record<string, number> = {
   a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ';': 16, "'": 17,
 }
 
-export function Keyboard({ onNoteOn, onNoteOff }: Props) {
+export function Keyboard({ onNoteOn, onNoteOff, externalNotes }: Props) {
   const [octave, setOctave] = useState(4)
   const [whiteCount, setWhiteCount] = useState(10)
   const [active, setActive] = useState<Set<number>>(new Set())
@@ -158,14 +160,14 @@ export function Keyboard({ onNoteOn, onNoteOff }: Props) {
             <div
               key={k.note}
               data-note={k.note}
-              className={`key black${active.has(k.note) ? ' down' : ''}`}
+              className={`key black${active.has(k.note) || externalNotes?.has(k.note) ? ' down' : ''}`}
               style={{ left: `${(k.whiteIndex + 1) * whiteW - whiteW * 0.31}%`, width: `${whiteW * 0.62}%` }}
             />
           ) : (
             <div
               key={k.note}
               data-note={k.note}
-              className={`key white${active.has(k.note) ? ' down' : ''}`}
+              className={`key white${active.has(k.note) || externalNotes?.has(k.note) ? ' down' : ''}`}
               style={{ left: `${k.whiteIndex * whiteW}%`, width: `${whiteW}%` }}
             >
               {k.note % 12 === 0 && <span className="key-label">{NAMES[0] + (k.note / 12 - 1)}</span>}

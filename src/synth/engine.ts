@@ -304,6 +304,12 @@ export class SynthEngine {
   private held: { note: number; velocity: number }[] = []
   private monoVoice: Voice | null = null
   private lastFreq: number | null = null
+  private sustain = false
+  /** Notes let go while the sustain pedal was down. */
+  private sustained = new Set<number>()
+  private bend: ConstantSourceNode
+  private vibrato: OscillatorNode
+  private vibratoDepth: GainNode
 
   private ampMod: GainNode
   private panner: StereoPannerNode
@@ -337,6 +343,18 @@ export class SynthEngine {
     this.ampMod = ctx.createGain()
     this.panner = ctx.createStereoPanner()
     this.voiceBus.connect(this.ampMod).connect(this.panner)
+
+    // Performance controls, outside the patch: pitch bend and mod-wheel vibrato (cents).
+    this.bend = ctx.createConstantSource()
+    this.bend.offset.value = 0
+    this.bend.connect(this.pitchBus)
+    this.bend.start()
+    this.vibrato = ctx.createOscillator()
+    this.vibrato.frequency.value = 5.5
+    this.vibratoDepth = ctx.createGain()
+    this.vibratoDepth.gain.value = 0
+    this.vibrato.connect(this.vibratoDepth).connect(this.pitchBus)
+    this.vibrato.start()
 
     this.lfos = [0, 1].map(() => {
       const osc = ctx.createOscillator()
@@ -492,6 +510,7 @@ export class SynthEngine {
     const p = this.patch
     this.held = this.held.filter((h) => h.note !== note)
     this.held.push({ note, velocity })
+    this.sustained.delete(note)
 
     if (p.voice.mode === 'poly') {
       for (const v of this.voices) if (v.note === note && !v.released) v.release(t)
@@ -518,6 +537,10 @@ export class SynthEngine {
     const p = this.patch
     this.held = this.held.filter((h) => h.note !== note)
     if (p.voice.mode === 'poly') {
+      if (this.sustain) {
+        this.sustained.add(note)
+        return
+      }
       for (const v of this.voices) if (v.note === note && !v.released) v.release(t)
       return
     }
@@ -528,14 +551,43 @@ export class SynthEngine {
       v.glideTo(back.note, t, p.voice.glide)
       if (p.voice.mode === 'mono') v.trigger(t, back.velocity, false)
       this.lastFreq = midiToFreq(back.note)
+    } else if (this.sustain) {
+      this.sustained.add(note)
     } else {
       v.release(t)
     }
   }
 
+  /** Sustain pedal: while down, notes let go keep sounding until it comes up. */
+  setSustain(down: boolean, at?: number) {
+    this.sustain = down
+    if (down) return
+    const t = at ?? this.ctx.currentTime
+    const notes = this.sustained
+    this.sustained = new Set()
+    const isHeld = (n: number) => this.held.some((h) => h.note === n)
+    if (this.patch.voice.mode === 'poly') {
+      for (const v of this.voices) if (notes.has(v.note) && !v.released && !isHeld(v.note)) v.release(t)
+    } else {
+      const v = this.monoVoice
+      if (v && !v.released && this.held.length === 0) v.release(t)
+    }
+  }
+
+  /** Pitch bend of every voice, in cents. */
+  setPitchBend(cents: number) {
+    smooth(this.bend.offset, cents, this.ctx.currentTime, 0.005)
+  }
+
+  /** Mod wheel, 0–1: adds vibrato of up to ±50 cents. */
+  setModWheel(amount: number) {
+    smooth(this.vibratoDepth.gain, amount * 50, this.ctx.currentTime, 0.02)
+  }
+
   allNotesOff() {
     const t = this.ctx.currentTime
     this.held = []
+    this.sustained.clear()
     for (const v of this.voices) v.release(t)
   }
 
@@ -555,6 +607,11 @@ export class SynthEngine {
   dispose() {
     this.allNotesOff()
     clearTimeout(this.reverbTimer)
+    for (const n of [this.bend, this.vibrato]) {
+      n.stop()
+      n.disconnect()
+    }
+    this.vibratoDepth.disconnect()
     for (const l of this.lfos) {
       l.osc.stop()
       l.osc.disconnect()
