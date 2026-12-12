@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as Tone from 'tone'
+import './App.css'
+import { Keyboard } from './components/Keyboard'
+import { PresetBar } from './components/PresetBar'
+import { Scope } from './components/Scope'
+import { AmpSection, FilterSection, FxSection, LfoSection, OscSection, type Edit } from './components/Sections'
+import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
+import { SynthEngine } from './synth/engine'
+import { DEFAULT_PATCH, patchesEqual, type Patch } from './synth/patch'
+import { FACTORY_PRESETS, PRESET_GROUPS } from './synth/presets'
+
+const TABS = [
+  { id: 'osc', label: 'FM', Section: OscSection },
+  { id: 'filter', label: 'Filter', Section: FilterSection },
+  { id: 'amp', label: 'Amp', Section: AmpSection },
+  { id: 'lfo', label: 'LFO', Section: LfoSection },
+  { id: 'fx', label: 'FX', Section: FxSection },
+] as const
+type TabId = (typeof TABS)[number]['id']
+
+function initialState(): CurrentState {
+  const shared = patchFromHash(window.location.hash)
+  if (shared) {
+    history.replaceState(null, '', window.location.pathname + window.location.search)
+    return { patch: shared, source: null }
+  }
+  const first = FACTORY_PRESETS[0]
+  return loadCurrent() ?? { patch: first, source: { kind: 'factory', name: first.name } }
+}
+
+export default function App() {
+  const [state, setState] = useState(initialState)
+  const [userPatches, setUserPatches] = useState(loadUserPatches)
+  const [tab, setTab] = useState<TabId>('osc')
+  const [engine, setEngine] = useState<SynthEngine | null>(null)
+  const [audioOn, setAudioOn] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const { patch, source } = state
+  const patchRef = useRef(patch)
+  const engineRef = useRef<SynthEngine | null>(null)
+
+  useEffect(() => {
+    patchRef.current = patch
+    engineRef.current?.setPatch(patch)
+  }, [patch])
+
+  /**
+   * The audio graph is built on the first gesture: browsers only start audio
+   * from one, and nodes made before warn about a suspended context.
+   */
+  const ensureEngine = useCallback(() => {
+    if (Tone.getContext().state !== 'running') {
+      const nav = navigator as Navigator & { audioSession?: { type: string } }
+      // iOS: play even when the ring/silent switch is on silent.
+      if (nav.audioSession) nav.audioSession.type = 'playback'
+      void Tone.start().then(() => setAudioOn(Tone.getContext().state === 'running'))
+    } else if (!audioOn) {
+      setAudioOn(true)
+    }
+    if (!engineRef.current) {
+      engineRef.current = new SynthEngine(patchRef.current)
+      setEngine(engineRef.current)
+    }
+    return engineRef.current
+  }, [audioOn])
+
+  useEffect(
+    () => () => {
+      engineRef.current?.dispose()
+      engineRef.current = null
+    },
+    [],
+  )
+
+  // Remember the patch being edited (debounced: knobs change it many times a
+  // second), and at once when the page goes away.
+  useEffect(() => {
+    const t = setTimeout(() => saveCurrent(state), 300)
+    const flush = () => saveCurrent(state)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('pagehide', flush)
+    }
+  }, [state])
+
+  useEffect(() => {
+    const start = () => ensureEngine()
+    const hidden = () => document.hidden && engineRef.current?.allNotesOff()
+    window.addEventListener('pointerdown', start, true)
+    window.addEventListener('keydown', start, true)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('pointerdown', start, true)
+      window.removeEventListener('keydown', start, true)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [ensureEngine])
+
+  // A share link opened in a tab that already runs the app.
+  useEffect(() => {
+    const onHash = () => {
+      const shared = patchFromHash(window.location.hash)
+      if (!shared) return
+      history.replaceState(null, '', window.location.pathname + window.location.search)
+      engineRef.current?.allNotesOff()
+      setState({ patch: shared, source: null })
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 2200)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const edit: Edit = useCallback((change) => {
+    setState((s) => {
+      const draft = structuredClone(s.patch)
+      change(draft)
+      return { ...s, patch: draft }
+    })
+  }, [])
+
+  const sourcePatch = useMemo(() => {
+    if (!source) return null
+    const list = source.kind === 'factory' ? FACTORY_PRESETS : userPatches
+    return list.find((p) => p.name === source.name) ?? null
+  }, [source, userPatches])
+  const edited = sourcePatch ? !patchesEqual(sourcePatch, patch) : false
+
+  const load = (p: Patch, src: CurrentState['source']) => {
+    engine?.allNotesOff()
+    setState({ patch: structuredClone(p), source: src })
+  }
+
+  const step = (dir: -1 | 1) => {
+    const all = [
+      ...FACTORY_PRESETS.map((p) => ({ p, src: { kind: 'factory' as const, name: p.name } })),
+      ...userPatches.map((p) => ({ p, src: { kind: 'user' as const, name: p.name } })),
+    ]
+    const i = all.findIndex((x) => x.src.kind === source?.kind && x.src.name === source?.name)
+    const next = all[i < 0 ? 0 : (i + dir + all.length) % all.length]
+    load(next.p, next.src)
+  }
+
+  const save = (name: string) => {
+    const saved = { ...structuredClone(patch), name }
+    const list = userPatches.some((p) => p.name === name)
+      ? userPatches.map((p) => (p.name === name ? saved : p))
+      : [...userPatches, saved]
+    setUserPatches(list)
+    saveUserPatches(list)
+    setState({ patch: saved, source: { kind: 'user', name } })
+    setToast(`Saved “${name}”`)
+  }
+
+  const deleteUser = (name: string) => {
+    const list = userPatches.filter((p) => p.name !== name)
+    setUserPatches(list)
+    saveUserPatches(list)
+    if (source?.kind === 'user' && source.name === name) setState((s) => ({ ...s, source: null }))
+  }
+
+  const share = async () => {
+    const url = shareUrl(patch)
+    const coarse = window.matchMedia('(pointer: coarse)').matches
+    try {
+      if (coarse && navigator.share) {
+        await navigator.share({ title: `SynthLab – ${patch.name}`, url })
+        return
+      }
+      await navigator.clipboard.writeText(url)
+      setToast('Link copied: anyone opening it gets this sound')
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') window.prompt('Copy this link to share the sound:', url)
+    }
+  }
+
+  const noteOn = useCallback((n: number, v: number) => ensureEngine().noteOn(n, v), [ensureEngine])
+  const noteOff = useCallback((n: number) => engineRef.current?.noteOff(n), [])
+
+  return (
+    <div className="app">
+      <header className="top">
+        <div className="brand" aria-label="SynthLab">
+          <span className="brand-mark">◢</span>
+          <span>
+            Synth<b>Lab</b>
+          </span>
+        </div>
+        <Scope waveform={engine?.waveform ?? null} />
+        <button type="button" className="icon-btn panic" onClick={() => engine?.allNotesOff()} aria-label="Stop all notes" title="Stop all notes">
+          ■
+        </button>
+      </header>
+
+      <PresetBar
+        patch={patch}
+        source={source}
+        edited={edited}
+        groups={PRESET_GROUPS}
+        userPatches={userPatches}
+        onLoad={load}
+        onInit={() => load({ ...DEFAULT_PATCH, name: 'New patch' }, null)}
+        onStep={step}
+        onSave={save}
+        onDeleteUser={deleteUser}
+        onShare={() => void share()}
+      />
+
+      <nav className="tabs" role="tablist" aria-label="Sections">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls={`panel-${t.id}`}
+            className={`tab tab-${t.id}${tab === t.id ? ' on' : ''}`}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="panels">
+        {TABS.map(({ id, label, Section }) => (
+          <div key={id} id={`panel-${id}`} role="tabpanel" className={`panel panel-${id}${tab === id ? ' active' : ''}`}>
+            <h2 className="panel-title">{label}</h2>
+            <Section patch={patch} edit={edit} />
+          </div>
+        ))}
+      </main>
+
+      <Keyboard onNoteOn={noteOn} onNoteOff={noteOff} />
+
+      {!audioOn && <div className="audio-hint">Tap a key to start the sound</div>}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}

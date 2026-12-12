@@ -1,0 +1,50 @@
+# SynthLab
+
+A mobile-first FM synthesizer you design yourself, in the browser. Pick waveforms, set up a two-operator FM voice, shape it with a resonant filter, envelopes, two LFOs and an effects chain, then save it or share it as a link. No sequencing or recording: it's an instrument to play.
+
+## Features
+
+- **FM voice**: carrier (sine/triangle/square/saw, octave, up to 4 detuned unison voices, noise) modulated by a second oscillator with its own waveform, frequency ratio (×0.25 to ×16, plus fine tune), modulation index and modulation envelope.
+- **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB/oct, resonance, key tracking and a bipolar envelope.
+- **Amp**: ADSR envelope, velocity sensitivity, and poly, mono or legato voice modes with glide.
+- **2 LFOs**: four waveforms, each routable to pitch (vibrato), filter cutoff, FM index, amplitude (tremolo) or pan.
+- **Effects**: drive, chorus, phaser, delay (mono or ping-pong) and reverb.
+- **20 factory presets** in five groups: keys, bells & mallets, bass, leads, pads & FX.
+- **Your patches**: save them in the browser (`localStorage`); **Share** copies a link that carries the whole patch in its URL hash.
+- **Playing**: a multitouch keyboard. Touch lower on a key for a louder note, slide across keys for a glissando, and use −/+ to change octave. On a computer, keys `A W S E D F T G Y H U J K O L P` play a chromatic run from C and `Z`/`X` change octave.
+- A scope of the output and a stop-all button.
+
+Knobs respond to vertical (or horizontal) drags, the mouse wheel and the arrow keys. Hold Shift for fine steps. Double-tap a knob to reset it.
+
+## Development
+
+```sh
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # type-check and production build into dist/
+npm run lint
+```
+
+The app is static: serve `dist/` from any web server. Audio needs a secure context (HTTPS or localhost) on most mobile browsers.
+
+## How it works
+
+| Path | Role |
+|------|------|
+| `src/synth/patch.ts` | The `Patch` type (everything a sound is), defaults, and `normalizePatch`, which makes any saved or shared patch valid. |
+| `src/synth/engine.ts` | The audio engine. |
+| `src/synth/presets.ts` | Factory presets. |
+| `src/synth/offline.ts` | Renders a patch faster than real time (`Tone.Offline`), for tests and previews. |
+| `src/storage.ts` | Saved patches, the current patch, share links. |
+| `src/components/` | Knob, controls, the section panels, keyboard, preset bar, scope. |
+
+Each voice is built from plain Web Audio nodes, because an `AudioParam` sums its own value with everything connected to it, which gives "base value + envelope + LFO" directly:
+
+```
+modulator ─► mod envelope ─► index (Hz of deviation) ─► carrier.frequency (× unison)
+carriers + noise ─► filter (1–2 biquads) ─► amp envelope ─► voice bus
+```
+
+The filter envelope and cutoff LFO drive the biquads' `detune` (in cents), so their sweeps are exponential. The two LFOs are shared by all voices: each feeds a bus (pitch, cutoff or FM index) that every voice connects to its parameters, or modulates the global tremolo gain or panner directly. After the voices, [Tone.js](https://tonejs.github.io/) runs the effects (drive → chorus → phaser → delay → reverb), then a master gain and a limiter.
+
+The audio graph is created on the first tap or key press, since browsers only start audio after a user gesture. On iOS the page asks for the `playback` audio session, so it plays even with the silent switch on (Safari 17+).

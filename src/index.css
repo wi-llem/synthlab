@@ -1,0 +1,60 @@
+:root {
+  --bg: #0f1114;
+  --bg-2: #15181c;
+  --card: #1b1f25;
+  --card-2: #232830;
+  --line: #2c323b;
+  --text: #e9edf2;
+  --muted: #8a94a3;
+  --accent: #ffb547;
+  --osc: #ffb547;
+  --filter: #4fd1c5;
+  --amp: #8be36b;
+  --lfo: #b892ff;
+  --fx: #ff7096;
+  --radius: 14px;
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

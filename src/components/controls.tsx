@@ -1,0 +1,144 @@
+import type { ReactNode } from 'react'
+import type { Envelope, Wave } from '../synth/patch'
+import { fmt } from './format'
+import { Knob } from './Knob'
+
+export function Card({ title, children, right, className }: { title: string; children: ReactNode; right?: ReactNode; className?: string }) {
+  return (
+    <section className={`card ${className ?? ''}`}>
+      <header className="card-head">
+        <h3>{title}</h3>
+        {right}
+      </header>
+      <div className="card-body">{children}</div>
+    </section>
+  )
+}
+
+export function Knobs({ children }: { children: ReactNode }) {
+  return <div className="knobs">{children}</div>
+}
+
+export interface Option<T> {
+  value: T
+  label: ReactNode
+  title?: string
+}
+
+export function Segmented<T extends string | number>({
+  options,
+  value,
+  onChange,
+  label,
+  small,
+}: {
+  options: Option<T>[]
+  value: T
+  onChange: (v: T) => void
+  label: string
+  small?: boolean
+}) {
+  return (
+    <div className={`segmented${small ? ' small' : ''}`} role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          title={o.title}
+          className={o.value === value ? 'on' : ''}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const WAVE_PATHS: Record<Wave, string> = {
+  sine: 'M2 12 C 6 2, 10 2, 14 12 S 22 22, 26 12',
+  triangle: 'M2 12 L 8 4 L 20 20 L 26 12',
+  square: 'M2 12 V 5 H 14 V 19 H 26 V 12',
+  sawtooth: 'M2 16 L 14 5 V 19 L 26 8',
+}
+
+export function WaveIcon({ wave }: { wave: Wave }) {
+  return (
+    <svg viewBox="0 0 28 24" className="wave-icon" aria-hidden>
+      <path d={WAVE_PATHS[wave]} />
+    </svg>
+  )
+}
+
+const WAVE_NAMES: Record<Wave, string> = { sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Saw' }
+
+export function WavePicker({ value, onChange, label }: { value: Wave; onChange: (w: Wave) => void; label: string }) {
+  return (
+    <Segmented
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={(['sine', 'triangle', 'square', 'sawtooth'] as Wave[]).map((w) => ({
+        value: w,
+        title: WAVE_NAMES[w],
+        label: (
+          <>
+            <WaveIcon wave={w} />
+            <span className="sr-only">{WAVE_NAMES[w]}</span>
+          </>
+        ),
+      }))}
+    />
+  )
+}
+
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className={`toggle${on ? ' on' : ''}`} onClick={() => onChange(!on)}>
+      <span className="toggle-knob" />
+    </button>
+  )
+}
+
+function EnvelopeGraph({ env }: { env: Envelope }) {
+  const W = 200
+  const H = 60
+  const pad = 4
+  // Square roots keep short and long stages both visible.
+  const a = Math.sqrt(env.attack) + 0.02
+  const d = Math.sqrt(env.decay) + 0.02
+  const r = Math.sqrt(env.release) + 0.02
+  const s = (a + d + r) * 0.35
+  const total = a + d + s + r
+  const x = (t: number) => pad + (t / total) * (W - 2 * pad)
+  const y = (lvl: number) => H - pad - lvl * (H - 2 * pad)
+  const xa = x(a)
+  const xd = x(a + d)
+  const xs = x(a + d + s)
+  const xr = x(total)
+  const ys = y(env.sustain)
+  const path = `M ${x(0)} ${y(0)} L ${xa} ${y(1)} Q ${xa + (xd - xa) * 0.2} ${ys} ${xd} ${ys} L ${xs} ${ys} Q ${xs + (xr - xs) * 0.2} ${y(0)} ${xr} ${y(0)}`
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="env-graph" preserveAspectRatio="none" aria-hidden>
+      <path d={`${path} Z`} className="env-fill" />
+      <path d={path} className="env-line" />
+    </svg>
+  )
+}
+
+export function EnvelopeEditor({ env, onChange, defaults }: { env: Envelope; onChange: (e: Envelope) => void; defaults: Envelope }) {
+  const set = (k: keyof Envelope) => (v: number) => onChange({ ...env, [k]: v })
+  return (
+    <div className="envelope">
+      <EnvelopeGraph env={env} />
+      <Knobs>
+        <Knob label="Attack" value={env.attack} min={0} max={5} curve="pow" format={fmt.time} onChange={set('attack')} defaultValue={defaults.attack} />
+        <Knob label="Decay" value={env.decay} min={0} max={8} curve="pow" format={fmt.time} onChange={set('decay')} defaultValue={defaults.decay} />
+        <Knob label="Sustain" value={env.sustain} min={0} max={1} format={fmt.pct} onChange={set('sustain')} defaultValue={defaults.sustain} />
+        <Knob label="Release" value={env.release} min={0} max={10} curve="pow" format={fmt.time} onChange={set('release')} defaultValue={defaults.release} />
+      </Knobs>
+    </div>
+  )
+}
