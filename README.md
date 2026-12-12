@@ -25,7 +25,7 @@ npm run build    # type-check and production build into dist/
 npm run lint
 ```
 
-The app is static: serve `dist/` from any web server. Audio needs a secure context (HTTPS or localhost) on most mobile browsers.
+The app is static: serve `dist/` from any web server. Pushes to `main` deploy it to GitHub Pages (`.github/workflows/pages.yml`; the repository's Pages source must be set to GitHub Actions). Audio needs a secure context (HTTPS or localhost) on most mobile browsers.
 
 ## How it works
 
