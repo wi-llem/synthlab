@@ -921,3 +921,124 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* ---------- Effects list ---------- */
+
+.fx-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn.small {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--card-2);
+  font-size: 15px;
+}
+
+.icon-btn:disabled {
+  opacity: 0.3;
+}
+
+.fx-actions .toggle {
+  margin: 0 4px;
+}
+
+.add-fx {
+  width: 100%;
+  border-style: dashed;
+  text-align: center;
+  color: var(--muted);
+}
+
+.add-fx:disabled {
+  opacity: 0.5;
+}
+
+.fx-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fx-menu-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+}
+
+.fx-menu-item small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ---------- Custom waveform editor ---------- */
+
+.wave-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wave-draw,
+.wave-bars {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  background: var(--bg-2);
+  /* Dragging draws: the page must not scroll or zoom under the finger. */
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.wave-draw {
+  height: 96px;
+}
+
+.wave-bars {
+  height: 56px;
+  cursor: ns-resize;
+}
+
+.wave-axis {
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.wave-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.wave-bar {
+  fill: var(--accent);
+  opacity: 0.85;
+}
+
+.wave-starts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wave-starts span {
+  margin-right: auto;
+}
+
+.wave-starts button {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  font-size: 12px;
+}

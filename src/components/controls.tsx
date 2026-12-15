@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
-import type { Envelope, Wave } from '../synth/patch'
+import { WAVES, type Envelope, type Wave } from '../synth/patch'
+import { SINE_SHAPE, standardShape, type Harmonics } from '../synth/waveshape'
+import { WaveEditor } from './WaveEditor'
 import { fmt } from './format'
 import { Knob } from './Knob'
 import { KnobScope } from '../midiLearn'
@@ -65,6 +67,7 @@ const WAVE_PATHS: Record<Wave, string> = {
   triangle: 'M2 12 L 8 4 L 20 20 L 26 12',
   square: 'M2 12 V 5 H 14 V 19 H 26 V 12',
   sawtooth: 'M2 16 L 14 5 V 19 L 26 8',
+  custom: 'M2 13 C 4 4, 7 4, 9 11 S 12 19, 15 9 L 18 5 L 22 19 L 26 12',
 }
 
 export function WaveIcon({ wave }: { wave: Wave }) {
@@ -75,25 +78,40 @@ export function WaveIcon({ wave }: { wave: Wave }) {
   )
 }
 
-const WAVE_NAMES: Record<Wave, string> = { sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Saw' }
+const WAVE_NAMES: Record<Wave, string> = { sine: 'Sine', triangle: 'Triangle', square: 'Square', sawtooth: 'Saw', custom: 'Custom (draw your own)' }
 
-export function WavePicker({ value, onChange, label }: { value: Wave; onChange: (w: Wave) => void; label: string }) {
+export interface OscWave {
+  wave: Wave
+  shape: Harmonics
+}
+
+/** Waveform choice for an oscillator, plus the editor for its custom shape. */
+export function WavePicker({ label, osc, set }: { label: string; osc: OscWave; set: (change: (o: OscWave) => void) => void }) {
+  const pick = (w: Wave) =>
+    set((o) => {
+      // The first time Custom is picked, start from the wave that was playing, not a bare sine.
+      if (w === 'custom' && o.wave !== 'custom' && JSON.stringify(o.shape) === JSON.stringify(SINE_SHAPE)) o.shape = standardShape(o.wave)
+      o.wave = w
+    })
   return (
-    <Segmented
-      label={label}
-      value={value}
-      onChange={onChange}
-      options={(['sine', 'triangle', 'square', 'sawtooth'] as Wave[]).map((w) => ({
-        value: w,
-        title: WAVE_NAMES[w],
-        label: (
-          <>
-            <WaveIcon wave={w} />
-            <span className="sr-only">{WAVE_NAMES[w]}</span>
-          </>
-        ),
-      }))}
-    />
+    <>
+      <Segmented
+        label={label}
+        value={osc.wave}
+        onChange={pick}
+        options={WAVES.map((w) => ({
+          value: w,
+          title: WAVE_NAMES[w],
+          label: (
+            <>
+              <WaveIcon wave={w} />
+              <span className="sr-only">{WAVE_NAMES[w]}</span>
+            </>
+          ),
+        }))}
+      />
+      {osc.wave === 'custom' && <WaveEditor label={label} shape={osc.shape} onChange={(shape) => set((o) => void (o.shape = shape))} />}
+    </>
   )
 }
 

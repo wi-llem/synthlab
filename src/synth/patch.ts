@@ -1,8 +1,12 @@
 // A patch is the complete, serializable description of a synthesizer.
 // Everything the engine plays and the UI edits lives here.
 
-export const WAVES = ['sine', 'triangle', 'square', 'sawtooth'] as const
+import { normalizeShape, SINE_SHAPE, type Harmonics } from './waveshape'
+
+// 'custom' plays the oscillator's own drawn or edited `shape`.
+export const WAVES = ['sine', 'triangle', 'square', 'sawtooth', 'custom'] as const
 export type Wave = (typeof WAVES)[number]
+export type StandardWave = Exclude<Wave, 'custom'>
 
 export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const
 export type FilterType = (typeof FILTER_TYPES)[number]
@@ -17,6 +21,31 @@ export type LfoDest = (typeof LFO_DESTS)[number]
 export const ALGORITHMS = ['stack', 'parallel', 'dual'] as const
 export type Algorithm = (typeof ALGORITHMS)[number]
 
+export const FX_TYPES = ['drive', 'chorus', 'phaser', 'delay', 'reverb'] as const
+export type FxType = (typeof FX_TYPES)[number]
+
+/** More than this and a phone's audio thread can't keep up. */
+export const MAX_FX = 8
+
+/** One effect in the chain. `id` identifies it while it is edited, reordered or removed. */
+export type Fx =
+  | { id: string; type: 'drive'; on: boolean; amount: number; mix: number }
+  | { id: string; type: 'chorus'; on: boolean; rate: number; depth: number; mix: number }
+  | { id: string; type: 'phaser'; on: boolean; rate: number; octaves: number; mix: number }
+  | { id: string; type: 'delay'; on: boolean; time: number; feedback: number; pingPong: boolean; mix: number }
+  | { id: string; type: 'reverb'; on: boolean; decay: number; mix: number }
+
+export type FxOf<T extends FxType> = Extract<Fx, { type: T }>
+type FxParams<T extends FxType> = Omit<FxOf<T>, 'id' | 'type' | 'on'>
+
+export const FX_DEFAULTS: { [T in FxType]: FxParams<T> } = {
+  drive: { amount: 0.3, mix: 1 },
+  chorus: { rate: 1.5, depth: 0.5, mix: 0.5 },
+  phaser: { rate: 0.5, octaves: 3, mix: 0.5 },
+  delay: { time: 0.3, feedback: 0.35, pingPong: true, mix: 0.25 },
+  reverb: { decay: 2.5, mix: 0.2 },
+}
+
 export const VOICE_MODES = ['poly', 'mono', 'legato'] as const
 export type VoiceMode = (typeof VOICE_MODES)[number]
 
@@ -29,6 +58,7 @@ export interface Envelope {
 
 export interface Lfo {
   wave: Wave
+  shape: Harmonics
   rate: number // Hz
   depth: number // 0..1
   dest: LfoDest
@@ -38,12 +68,14 @@ export interface Patch {
   name: string
   carrier: {
     wave: Wave
+    shape: Harmonics
     octave: number // -2..2
     unison: number // 1..4 stacked carriers
     detune: number // unison spread in cents
   }
   mod: {
     wave: Wave
+    shape: Harmonics
     ratio: number // modulator frequency = note frequency × ratio
     fine: number // cents
     index: number // FM modulation index (depth)
@@ -54,6 +86,7 @@ export interface Patch {
     on: boolean
     algorithm: Algorithm
     wave: Wave
+    shape: Harmonics
     ratio: number // op3 frequency = carrier frequency × ratio
     fine: number // cents
     index: number // FM index when op3 is a modulator (stack, parallel)
@@ -82,21 +115,16 @@ export interface Patch {
   }
   lfo1: Lfo
   lfo2: Lfo
-  fx: {
-    drive: { on: boolean; amount: number; mix: number }
-    chorus: { on: boolean; rate: number; depth: number; mix: number }
-    phaser: { on: boolean; rate: number; octaves: number; mix: number }
-    delay: { on: boolean; time: number; feedback: number; pingPong: boolean; mix: number }
-    reverb: { on: boolean; decay: number; mix: number }
-  }
+  fx: Fx[] // in signal-chain order
   master: number // 0..1
 }
 
 export const DEFAULT_PATCH: Patch = {
   name: 'Init',
-  carrier: { wave: 'sine', octave: 0, unison: 1, detune: 12 },
+  carrier: { wave: 'sine', shape: SINE_SHAPE, octave: 0, unison: 1, detune: 12 },
   mod: {
     wave: 'sine',
+    shape: SINE_SHAPE,
     ratio: 1,
     fine: 0,
     index: 2,
@@ -107,6 +135,7 @@ export const DEFAULT_PATCH: Patch = {
     on: false,
     algorithm: 'stack',
     wave: 'sine',
+    shape: SINE_SHAPE,
     ratio: 2,
     fine: 0,
     index: 1,
@@ -130,15 +159,9 @@ export const DEFAULT_PATCH: Patch = {
     env: { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.4 },
   },
   voice: { mode: 'poly', glide: 0.08 },
-  lfo1: { wave: 'sine', rate: 5, depth: 0, dest: 'pitch' },
-  lfo2: { wave: 'triangle', rate: 0.5, depth: 0, dest: 'cutoff' },
-  fx: {
-    drive: { on: false, amount: 0.3, mix: 1 },
-    chorus: { on: false, rate: 1.5, depth: 0.5, mix: 0.5 },
-    phaser: { on: false, rate: 0.5, octaves: 3, mix: 0.5 },
-    delay: { on: false, time: 0.3, feedback: 0.35, pingPong: true, mix: 0.25 },
-    reverb: { on: true, decay: 2.5, mix: 0.2 },
-  },
+  lfo1: { wave: 'sine', shape: SINE_SHAPE, rate: 5, depth: 0, dest: 'pitch' },
+  lfo2: { wave: 'triangle', shape: SINE_SHAPE, rate: 0.5, depth: 0, dest: 'cutoff' },
+  fx: [{ id: 'reverb1', type: 'reverb', on: true, ...FX_DEFAULTS.reverb }],
   master: 0.8,
 }
 
@@ -172,10 +195,81 @@ function lfo(v: unknown, d: Lfo): Lfo {
   const l = obj(v)
   return {
     wave: oneOf(l?.wave, WAVES, d.wave),
+    shape: normalizeShape(l?.shape),
     rate: clamp(l?.rate, 0.05, 30, d.rate),
     depth: clamp(l?.depth, 0, 1, d.depth),
     dest: oneOf(l?.dest, LFO_DESTS, d.dest),
   }
+}
+
+function normalizeFx(v: unknown): Fx | null {
+  const o = obj(v)
+  const type = o?.type
+  if (!FX_TYPES.includes(type as FxType)) return null
+  const id = typeof o?.id === 'string' ? o.id : ''
+  const on = bool(o?.on, true)
+  switch (type as FxType) {
+    case 'drive': {
+      const d = FX_DEFAULTS.drive
+      return { id, type: 'drive', on, amount: clamp(o?.amount, 0, 1, d.amount), mix: clamp(o?.mix, 0, 1, d.mix) }
+    }
+    case 'chorus': {
+      const d = FX_DEFAULTS.chorus
+      return { id, type: 'chorus', on, rate: clamp(o?.rate, 0.05, 10, d.rate), depth: clamp(o?.depth, 0, 1, d.depth), mix: clamp(o?.mix, 0, 1, d.mix) }
+    }
+    case 'phaser': {
+      const d = FX_DEFAULTS.phaser
+      return { id, type: 'phaser', on, rate: clamp(o?.rate, 0.05, 10, d.rate), octaves: clamp(o?.octaves, 0.5, 6, d.octaves), mix: clamp(o?.mix, 0, 1, d.mix) }
+    }
+    case 'delay': {
+      const d = FX_DEFAULTS.delay
+      return {
+        id,
+        type: 'delay',
+        on,
+        time: clamp(o?.time, 0.02, 1.5, d.time),
+        feedback: clamp(o?.feedback, 0, 0.9, d.feedback),
+        pingPong: bool(o?.pingPong, d.pingPong),
+        mix: clamp(o?.mix, 0, 1, d.mix),
+      }
+    }
+    case 'reverb': {
+      const d = FX_DEFAULTS.reverb
+      return { id, type: 'reverb', on, decay: clamp(o?.decay, 0.2, 6, d.decay), mix: clamp(o?.mix, 0, 1, d.mix) }
+    }
+  }
+}
+
+const FX_ID = /^[a-z0-9]{1,12}$/i
+
+/** Gives every effect a unique id, keeping the ones that are valid. */
+function withIds(list: Fx[]): Fx[] {
+  const used = new Set<string>()
+  return list.map((f) => {
+    let id = f.id
+    if (!FX_ID.test(id) || used.has(id)) {
+      // Deterministic, so a factory preset compares equal to itself after a reload.
+      let n = 1
+      while (used.has(`${f.type}${n}`)) n++
+      id = `${f.type}${n}`
+    }
+    used.add(id)
+    return { ...f, id }
+  })
+}
+
+function normalizeFxList(v: unknown): Fx[] {
+  if (!Array.isArray(v)) return withIds(DEFAULT_PATCH.fx)
+  return withIds(v.map(normalizeFx).filter((f): f is Fx => f !== null).slice(0, MAX_FX))
+}
+
+/** A new effect with default settings and an id not used in `existing`. */
+export function newFx(type: FxType, existing: Fx[]): Fx {
+  const used = new Set(existing.map((f) => f.id))
+  let id
+  do id = Math.random().toString(36).slice(2, 8)
+  while (used.has(id))
+  return { ...(normalizeFx({ type }) as Fx), id }
 }
 
 /** Turns anything (an old saved patch, a shared link) into a valid, complete patch. */
@@ -188,22 +282,18 @@ export function normalizePatch(input: unknown): Patch {
   const f = obj(p?.filter)
   const a = obj(p?.amp)
   const vo = obj(p?.voice)
-  const fx = obj(p?.fx)
-  const dr = obj(fx?.drive)
-  const ch = obj(fx?.chorus)
-  const ph = obj(fx?.phaser)
-  const de = obj(fx?.delay)
-  const rv = obj(fx?.reverb)
   return {
     name: typeof p?.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 40) : d.name,
     carrier: {
       wave: oneOf(c?.wave, WAVES, d.carrier.wave),
+      shape: normalizeShape(c?.shape),
       octave: Math.round(clamp(c?.octave, -2, 2, d.carrier.octave)),
       unison: Math.round(clamp(c?.unison, 1, 4, d.carrier.unison)),
       detune: clamp(c?.detune, 0, 50, d.carrier.detune),
     },
     mod: {
       wave: oneOf(m?.wave, WAVES, d.mod.wave),
+      shape: normalizeShape(m?.shape),
       ratio: clamp(m?.ratio, 0.25, 16, d.mod.ratio),
       fine: clamp(m?.fine, -100, 100, d.mod.fine),
       index: clamp(m?.index, 0, 20, d.mod.index),
@@ -214,6 +304,7 @@ export function normalizePatch(input: unknown): Patch {
       on: bool(o3?.on, d.op3.on),
       algorithm: oneOf(o3?.algorithm, ALGORITHMS, d.op3.algorithm),
       wave: oneOf(o3?.wave, WAVES, d.op3.wave),
+      shape: normalizeShape(o3?.shape),
       ratio: clamp(o3?.ratio, 0.25, 16, d.op3.ratio),
       fine: clamp(o3?.fine, -100, 100, d.op3.fine),
       index: clamp(o3?.index, 0, 20, d.op3.index),
@@ -242,37 +333,7 @@ export function normalizePatch(input: unknown): Patch {
     },
     lfo1: lfo(p?.lfo1, d.lfo1),
     lfo2: lfo(p?.lfo2, d.lfo2),
-    fx: {
-      drive: {
-        on: bool(dr?.on, d.fx.drive.on),
-        amount: clamp(dr?.amount, 0, 1, d.fx.drive.amount),
-        mix: clamp(dr?.mix, 0, 1, d.fx.drive.mix),
-      },
-      chorus: {
-        on: bool(ch?.on, d.fx.chorus.on),
-        rate: clamp(ch?.rate, 0.05, 10, d.fx.chorus.rate),
-        depth: clamp(ch?.depth, 0, 1, d.fx.chorus.depth),
-        mix: clamp(ch?.mix, 0, 1, d.fx.chorus.mix),
-      },
-      phaser: {
-        on: bool(ph?.on, d.fx.phaser.on),
-        rate: clamp(ph?.rate, 0.05, 10, d.fx.phaser.rate),
-        octaves: clamp(ph?.octaves, 0.5, 6, d.fx.phaser.octaves),
-        mix: clamp(ph?.mix, 0, 1, d.fx.phaser.mix),
-      },
-      delay: {
-        on: bool(de?.on, d.fx.delay.on),
-        time: clamp(de?.time, 0.02, 1.5, d.fx.delay.time),
-        feedback: clamp(de?.feedback, 0, 0.9, d.fx.delay.feedback),
-        pingPong: bool(de?.pingPong, d.fx.delay.pingPong),
-        mix: clamp(de?.mix, 0, 1, d.fx.delay.mix),
-      },
-      reverb: {
-        on: bool(rv?.on, d.fx.reverb.on),
-        decay: clamp(rv?.decay, 0.2, 6, d.fx.reverb.decay),
-        mix: clamp(rv?.mix, 0, 1, d.fx.reverb.mix),
-      },
-    },
+    fx: normalizeFxList(p?.fx),
     master: clamp(p?.master, 0, 1, d.master),
   }
 }
@@ -289,7 +350,8 @@ function deepMerge<T>(base: T, over: unknown): T {
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) }
   for (const [k, v] of Object.entries(over)) {
     const b = (base as Record<string, unknown>)[k]
-    out[k] = b && typeof b === 'object' && v && typeof v === 'object' ? deepMerge(b, v) : v
+    // Lists replace rather than merge: a preset's effects are the whole chain.
+    out[k] = b && typeof b === 'object' && !Array.isArray(b) && v && typeof v === 'object' && !Array.isArray(v) ? deepMerge(b, v) : v
   }
   return out as T
 }

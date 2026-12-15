@@ -1,15 +1,5 @@
 import { makePatch, type Patch } from './patch'
 
-const fx = {
-  off: {
-    drive: { on: false },
-    chorus: { on: false },
-    phaser: { on: false },
-    delay: { on: false },
-    reverb: { on: false },
-  },
-}
-
 export interface PresetGroup {
   name: string
   presets: Patch[]
@@ -25,7 +15,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 9000, keyTrack: 0.2 },
         amp: { velocity: 0.7, env: { attack: 0.002, decay: 2.8, sustain: 0, release: 0.45 } },
         lfo1: { wave: 'sine', rate: 4.2, depth: 0.18, dest: 'amp' },
-        fx: { ...fx.off, chorus: { on: true, rate: 0.8, depth: 0.35, mix: 0.35 }, reverb: { on: true, decay: 2.2, mix: 0.18 } },
+        fx: [{ type: 'chorus', rate: 0.8, depth: 0.35, mix: 0.35 }, { type: 'reverb', decay: 2.2, mix: 0.18 }],
       }),
       makePatch({
         name: 'Drawbar Organ',
@@ -34,7 +24,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0, level: 0.7, env: { attack: 0.004, decay: 0.1, sustain: 1, release: 0.07 } },
         lfo1: { wave: 'sine', rate: 6.3, depth: 0.12, dest: 'amp' },
         lfo2: { wave: 'sine', rate: 6.3, depth: 0.35, dest: 'pan' },
-        fx: { ...fx.off, chorus: { on: true, rate: 5.8, depth: 0.25, mix: 0.4 }, reverb: { on: true, decay: 1.6, mix: 0.15 } },
+        fx: [{ type: 'chorus', rate: 5.8, depth: 0.25, mix: 0.4 }, { type: 'reverb', decay: 1.6, mix: 0.15 }],
       }),
       makePatch({
         name: 'Funky Clav',
@@ -42,14 +32,14 @@ export const PRESET_GROUPS: PresetGroup[] = [
         mod: { ratio: 3, index: 1.4, envAmount: 1, env: { attack: 0, decay: 0.2, sustain: 0.1, release: 0.1 } },
         filter: { type: 'lowpass', cutoff: 700, resonance: 0.45, envAmount: 2.6, keyTrack: 0.6, env: { attack: 0, decay: 0.22, sustain: 0.2, release: 0.1 } },
         amp: { velocity: 0.8, level: 1, env: { attack: 0.002, decay: 0.45, sustain: 0.25, release: 0.08 } },
-        fx: { ...fx.off, phaser: { on: true, rate: 0.35, octaves: 2.5, mix: 0.45 }, reverb: { on: true, decay: 1.2, mix: 0.12 } },
+        fx: [{ type: 'phaser', rate: 0.35, octaves: 2.5, mix: 0.45 }, { type: 'reverb', decay: 1.2, mix: 0.12 }],
       }),
       makePatch({
         name: 'Vibraphone',
         mod: { ratio: 4, index: 1.3, envAmount: 1, env: { attack: 0, decay: 0.25, sustain: 0.05, release: 0.3 } },
         amp: { velocity: 0.6, env: { attack: 0.002, decay: 3.5, sustain: 0, release: 1.2 } },
         lfo1: { wave: 'sine', rate: 5.2, depth: 0.45, dest: 'amp' },
-        fx: { ...fx.off, reverb: { on: true, decay: 3, mix: 0.28 } },
+        fx: [{ type: 'reverb', decay: 3, mix: 0.28 }],
       }),
     ],
   },
@@ -61,20 +51,20 @@ export const PRESET_GROUPS: PresetGroup[] = [
         mod: { ratio: 3.5, index: 5, envAmount: 1, env: { attack: 0, decay: 2.5, sustain: 0.1, release: 2.5 } },
         amp: { velocity: 0.5, env: { attack: 0.002, decay: 4.5, sustain: 0, release: 3 } },
         filter: { cutoff: 12000, keyTrack: 0 },
-        fx: { ...fx.off, delay: { on: true, time: 0.42, feedback: 0.3, pingPong: true, mix: 0.18 }, reverb: { on: true, decay: 4.5, mix: 0.35 } },
+        fx: [{ type: 'delay', time: 0.42, feedback: 0.3, pingPong: true, mix: 0.18 }, { type: 'reverb', decay: 4.5, mix: 0.35 }],
       }),
       makePatch({
         name: 'Marimba',
         mod: { ratio: 4, index: 2.4, envAmount: 1, env: { attack: 0, decay: 0.07, sustain: 0, release: 0.1 } },
         amp: { velocity: 0.7, env: { attack: 0.001, decay: 0.6, sustain: 0, release: 0.4 } },
-        fx: { ...fx.off, reverb: { on: true, decay: 1.8, mix: 0.2 } },
+        fx: [{ type: 'reverb', decay: 1.8, mix: 0.2 }],
       }),
       makePatch({
         name: 'Kalimba',
         carrier: { octave: 1 },
         mod: { ratio: 7, index: 1.6, envAmount: 1, env: { attack: 0, decay: 0.05, sustain: 0, release: 0.05 } },
         amp: { velocity: 0.6, env: { attack: 0.001, decay: 1.1, sustain: 0, release: 0.6 } },
-        fx: { ...fx.off, delay: { on: true, time: 0.28, feedback: 0.25, pingPong: true, mix: 0.15 }, reverb: { on: true, decay: 2, mix: 0.22 } },
+        fx: [{ type: 'delay', time: 0.28, feedback: 0.25, pingPong: true, mix: 0.15 }, { type: 'reverb', decay: 2, mix: 0.22 }],
       }),
       makePatch({
         name: 'Temple Gong',
@@ -83,7 +73,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 6000, keyTrack: 0 },
         amp: { velocity: 0.4, env: { attack: 0.005, decay: 7, sustain: 0, release: 6 } },
         lfo2: { wave: 'sine', rate: 0.15, depth: 0.6, dest: 'pan' },
-        fx: { ...fx.off, reverb: { on: true, decay: 4.5, mix: 0.5 } },
+        fx: [{ type: 'reverb', decay: 4.5, mix: 0.5 }],
       }),
     ],
   },
@@ -97,7 +87,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         op3: { on: true, algorithm: 'parallel', ratio: 14, index: 2.5, envAmount: 1, env: { attack: 0, decay: 0.06, sustain: 0, release: 0.05 } },
         filter: { cutoff: 10000, keyTrack: 0.2 },
         amp: { velocity: 0.8, env: { attack: 0.002, decay: 2.6, sustain: 0, release: 0.4 } },
-        fx: { ...fx.off, chorus: { on: true, rate: 0.7, depth: 0.3, mix: 0.3 }, reverb: { on: true, decay: 2, mix: 0.18 } },
+        fx: [{ type: 'chorus', rate: 0.7, depth: 0.3, mix: 0.3 }, { type: 'reverb', decay: 2, mix: 0.18 }],
       }),
       makePatch({
         name: 'Stack Brass',
@@ -107,7 +97,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 6000, keyTrack: 0.4 },
         amp: { velocity: 0.6, env: { attack: 0.05, decay: 0.3, sustain: 0.8, release: 0.2 } },
         lfo1: { wave: 'sine', rate: 5.2, depth: 0.1, dest: 'pitch' },
-        fx: { ...fx.off, reverb: { on: true, decay: 1.8, mix: 0.18 } },
+        fx: [{ type: 'reverb', decay: 1.8, mix: 0.18 }],
       }),
       makePatch({
         name: 'Octave Organ',
@@ -117,7 +107,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 7000 },
         amp: { velocity: 0, level: 0.65, env: { attack: 0.004, decay: 0.1, sustain: 1, release: 0.08 } },
         lfo2: { wave: 'sine', rate: 6, depth: 0.3, dest: 'pan' },
-        fx: { ...fx.off, chorus: { on: true, rate: 5.5, depth: 0.25, mix: 0.35 }, reverb: { on: true, decay: 1.6, mix: 0.15 } },
+        fx: [{ type: 'chorus', rate: 5.5, depth: 0.25, mix: 0.35 }, { type: 'reverb', decay: 1.6, mix: 0.15 }],
       }),
     ],
   },
@@ -131,7 +121,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 3200, keyTrack: 0.4 },
         amp: { velocity: 0.6, env: { attack: 0.002, decay: 0.7, sustain: 0.55, release: 0.09 } },
         voice: { mode: 'legato', glide: 0.03 },
-        fx: { ...fx.off },
+        fx: [],
       }),
       makePatch({
         name: 'Wobble',
@@ -141,7 +131,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0.2, env: { attack: 0.004, decay: 0.2, sustain: 1, release: 0.12 } },
         voice: { mode: 'legato', glide: 0.06 },
         lfo1: { wave: 'sine', rate: 3, depth: 0.62, dest: 'cutoff' },
-        fx: { ...fx.off, drive: { on: true, amount: 0.45, mix: 0.8 } },
+        fx: [{ type: 'drive', amount: 0.45, mix: 0.8 }],
       }),
       makePatch({
         name: 'Acid Line',
@@ -150,7 +140,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 260, slope: 24, resonance: 0.78, envAmount: 3.4, keyTrack: 0.3, env: { attack: 0.002, decay: 0.28, sustain: 0.05, release: 0.15 } },
         amp: { velocity: 0.4, env: { attack: 0.002, decay: 0.3, sustain: 0.8, release: 0.08 } },
         voice: { mode: 'mono', glide: 0.07 },
-        fx: { ...fx.off, drive: { on: true, amount: 0.35, mix: 0.7 }, delay: { on: true, time: 0.375, feedback: 0.35, pingPong: false, mix: 0.18 } },
+        fx: [{ type: 'drive', amount: 0.35, mix: 0.7 }, { type: 'delay', time: 0.375, feedback: 0.35, pingPong: false, mix: 0.18 }],
       }),
       makePatch({
         name: 'Deep Sub',
@@ -159,7 +149,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 600, keyTrack: 0 },
         amp: { velocity: 0.2, level: 0.9, env: { attack: 0.004, decay: 0.3, sustain: 1, release: 0.15 } },
         voice: { mode: 'legato', glide: 0.05 },
-        fx: { ...fx.off, drive: { on: true, amount: 0.15, mix: 0.5 } },
+        fx: [{ type: 'drive', amount: 0.15, mix: 0.5 }],
       }),
       makePatch({
         name: 'Boom Bap 808',
@@ -171,7 +161,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 900, keyTrack: 0.3, envAmount: 0.8, env: { attack: 0, decay: 0.18, sustain: 0, release: 0.2 } },
         amp: { velocity: 0.5, level: 0.9, env: { attack: 0.004, decay: 1.8, sustain: 0.25, release: 0.35 } },
         voice: { mode: 'mono', glide: 0 },
-        fx: { ...fx.off, drive: { on: true, amount: 0.28, mix: 0.55 } },
+        fx: [{ type: 'drive', amount: 0.28, mix: 0.55 }],
       }),
     ],
   },
@@ -185,7 +175,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 2600, envAmount: 1.2, keyTrack: 0.5, env: { attack: 0.08, decay: 0.4, sustain: 0.6, release: 0.2 } },
         amp: { velocity: 0.5, env: { attack: 0.05, decay: 0.3, sustain: 0.85, release: 0.25 } },
         lfo1: { wave: 'sine', rate: 5.5, depth: 0.09, dest: 'pitch' },
-        fx: { ...fx.off, chorus: { on: true, rate: 0.6, depth: 0.3, mix: 0.25 }, reverb: { on: true, decay: 2.4, mix: 0.22 } },
+        fx: [{ type: 'chorus', rate: 0.6, depth: 0.3, mix: 0.25 }, { type: 'reverb', decay: 2.4, mix: 0.22 }],
       }),
       makePatch({
         name: 'Supersaw',
@@ -193,7 +183,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         mod: { index: 0, envAmount: 0 },
         filter: { cutoff: 5200, resonance: 0.15, keyTrack: 0.3 },
         amp: { velocity: 0.3, env: { attack: 0.01, decay: 0.4, sustain: 0.9, release: 0.35 } },
-        fx: { ...fx.off, chorus: { on: true, rate: 0.4, depth: 0.4, mix: 0.3 }, delay: { on: true, time: 0.33, feedback: 0.3, pingPong: true, mix: 0.2 }, reverb: { on: true, decay: 3, mix: 0.25 } },
+        fx: [{ type: 'chorus', rate: 0.4, depth: 0.4, mix: 0.3 }, { type: 'delay', time: 0.33, feedback: 0.3, pingPong: true, mix: 0.2 }, { type: 'reverb', decay: 3, mix: 0.25 }],
       }),
       makePatch({
         name: 'Chip Lead',
@@ -203,7 +193,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0, level: 0.6, env: { attack: 0.002, decay: 0.1, sustain: 0.85, release: 0.05 } },
         voice: { mode: 'mono', glide: 0.02 },
         lfo1: { wave: 'triangle', rate: 6, depth: 0.12, dest: 'pitch' },
-        fx: { ...fx.off, delay: { on: true, time: 0.2, feedback: 0.3, pingPong: true, mix: 0.2 } },
+        fx: [{ type: 'delay', time: 0.2, feedback: 0.3, pingPong: true, mix: 0.2 }],
       }),
       makePatch({
         name: 'Breath Flute',
@@ -213,7 +203,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0.4, env: { attack: 0.11, decay: 0.3, sustain: 0.9, release: 0.25 } },
         voice: { mode: 'legato', glide: 0.05 },
         lfo1: { wave: 'sine', rate: 5, depth: 0.08, dest: 'pitch' },
-        fx: { ...fx.off, reverb: { on: true, decay: 2.8, mix: 0.3 } },
+        fx: [{ type: 'reverb', decay: 2.8, mix: 0.3 }],
       }),
     ],
   },
@@ -227,7 +217,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 900, resonance: 0.2, envAmount: 1.3, keyTrack: 0.3, env: { attack: 1.5, decay: 2, sustain: 0.6, release: 2 } },
         amp: { velocity: 0.2, env: { attack: 1.1, decay: 1, sustain: 0.9, release: 2.5 } },
         lfo2: { wave: 'sine', rate: 0.2, depth: 0.15, dest: 'cutoff' },
-        fx: { ...fx.off, chorus: { on: true, rate: 0.5, depth: 0.6, mix: 0.45 }, reverb: { on: true, decay: 3.5, mix: 0.4 } },
+        fx: [{ type: 'chorus', rate: 0.5, depth: 0.6, mix: 0.45 }, { type: 'reverb', decay: 3.5, mix: 0.4 }],
       }),
       makePatch({
         name: 'Glass Pad',
@@ -237,7 +227,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0.2, env: { attack: 1.4, decay: 1, sustain: 0.85, release: 3 } },
         lfo1: { wave: 'triangle', rate: 0.12, depth: 0.25, dest: 'index' },
         lfo2: { wave: 'sine', rate: 0.25, depth: 0.5, dest: 'pan' },
-        fx: { ...fx.off, delay: { on: true, time: 0.5, feedback: 0.4, pingPong: true, mix: 0.2 }, reverb: { on: true, decay: 4, mix: 0.45 } },
+        fx: [{ type: 'delay', time: 0.5, feedback: 0.4, pingPong: true, mix: 0.2 }, { type: 'reverb', decay: 4, mix: 0.45 }],
       }),
       makePatch({
         name: 'Phase Strings',
@@ -246,7 +236,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         filter: { cutoff: 3000, resonance: 0.1, keyTrack: 0.4 },
         amp: { velocity: 0.3, env: { attack: 0.5, decay: 0.6, sustain: 0.85, release: 1.2 } },
         lfo1: { wave: 'sine', rate: 4.8, depth: 0.05, dest: 'pitch' },
-        fx: { ...fx.off, phaser: { on: true, rate: 0.18, octaves: 3.5, mix: 0.5 }, chorus: { on: true, rate: 0.7, depth: 0.5, mix: 0.3 }, reverb: { on: true, decay: 4, mix: 0.35 } },
+        fx: [{ type: 'chorus', rate: 0.7, depth: 0.5, mix: 0.3 }, { type: 'phaser', rate: 0.18, octaves: 3.5, mix: 0.5 }, { type: 'reverb', decay: 4, mix: 0.35 }],
       }),
       makePatch({
         name: 'Laser Swarm',
@@ -256,7 +246,7 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0.3, env: { attack: 0.05, decay: 0.5, sustain: 0.8, release: 1.2 } },
         lfo1: { wave: 'triangle', rate: 0.3, depth: 0.55, dest: 'index' },
         lfo2: { wave: 'square', rate: 7, depth: 0.25, dest: 'pitch' },
-        fx: { ...fx.off, delay: { on: true, time: 0.27, feedback: 0.55, pingPong: true, mix: 0.3 }, reverb: { on: true, decay: 4, mix: 0.3 } },
+        fx: [{ type: 'delay', time: 0.27, feedback: 0.55, pingPong: true, mix: 0.3 }, { type: 'reverb', decay: 4, mix: 0.3 }],
       }),
     ],
   },

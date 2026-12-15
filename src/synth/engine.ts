@@ -1,5 +1,7 @@
 import * as Tone from 'tone'
-import type { Envelope, FilterType, Lfo, Patch } from './patch'
+import { createFxUnit, fxShape, type FxUnit } from './effects'
+import type { Envelope, FilterType, Lfo, Patch, StandardWave, Wave } from './patch'
+import { coef, HARMONICS, type Harmonics } from './waveshape'
 
 /*
  * Signal flow
@@ -15,8 +17,8 @@ import type { Envelope, FilterType, Lfo, Patch } from './patch'
  *     dual      op3 ─► op3Env ─► op3Amt ─► filter(s), indexGain ─► op3.frequency
  *
  *   global:
- *     voiceBus ─► ampMod (tremolo) ─► panner ─► drive ─► chorus ─► phaser
- *              ─► delay ─► reverb ─► master ─► limiter ─► speakers
+ *     voiceBus ─► ampMod (tremolo) ─► panner ─► effects, in patch order
+ *              ─► master ─► limiter ─► speakers
  *
  * Voices are built from plain Web Audio nodes, because an AudioParam sums its
  * own value with everything connected to it: that is exactly "base value +
@@ -63,6 +65,9 @@ function smooth(p: AudioParam, v: number, t: number, tc = 0.015) {
   p.cancelScheduledValues(t)
   p.setTargetAtTime(v, t, tc)
 }
+
+/** The PeriodicWave each oscillator last got, so unchanged shapes aren't re-sent on every knob move. */
+const appliedWave = new WeakMap<OscillatorNode, PeriodicWave | StandardWave>()
 
 export const midiToFreq = (n: number) => 440 * Math.pow(2, (n - 69) / 12)
 
@@ -114,7 +119,7 @@ class Voice {
     this.carrierMix.gain.value = 1 / Math.sqrt(p.carrier.unison)
     for (let i = 0; i < p.carrier.unison; i++) {
       const osc = ctx.createOscillator()
-      osc.type = p.carrier.wave
+      engine.applyWave(osc, p.carrier.wave, p.carrier.shape)
       osc.frequency.setValueAtTime(cf, t)
       osc.detune.value = this.unisonDetune(i)
       osc.connect(this.carrierMix)
@@ -124,7 +129,7 @@ class Voice {
 
     // Modulator → envelope → index (Hz of deviation) → carrier frequencies
     this.modulator = ctx.createOscillator()
-    this.modulator.type = p.mod.wave
+    engine.applyWave(this.modulator, p.mod.wave, p.mod.shape)
     this.modulator.frequency.setValueAtTime(cf * p.mod.ratio, t)
     this.modulator.detune.value = p.mod.fine
     engine.pitchBus.connect(this.modulator.detune)
@@ -157,7 +162,7 @@ class Voice {
     if (p.op3.on) {
       const o = p.op3
       this.op3 = ctx.createOscillator()
-      this.op3.type = o.wave
+      engine.applyWave(this.op3, o.wave, o.shape)
       this.op3.frequency.setValueAtTime(cf * o.ratio, t)
       this.op3.detune.value = o.fine
       engine.pitchBus.connect(this.op3.detune)
@@ -297,16 +302,16 @@ class Voice {
   update(p: Patch, t: number) {
     const cf = this.carrierFreq(this.freq)
     this.carriers.forEach((c, i) => {
-      c.type = p.carrier.wave
+      this.engine.applyWave(c, p.carrier.wave, p.carrier.shape)
       smooth(c.detune, this.unisonDetune(i), t)
     })
-    this.modulator.type = p.mod.wave
+    this.engine.applyWave(this.modulator, p.mod.wave, p.mod.shape)
     smooth(this.modulator.frequency, cf * p.mod.ratio, t)
     smooth(this.modulator.detune, p.mod.fine, t)
     smooth(this.indexGain.gain, p.mod.index * cf * p.mod.ratio, t)
     smooth(this.idxLfo.gain, cf * p.mod.ratio, t)
     if (this.op3 && this.op3Amt) {
-      this.op3.type = p.op3.wave
+      this.engine.applyWave(this.op3, p.op3.wave, p.op3.shape)
       smooth(this.op3.frequency, cf * p.op3.ratio, t)
       smooth(this.op3.detune, p.op3.fine, t)
       smooth(this.op3Amt.gain, this.op3Depth(p, cf), t)
@@ -377,17 +382,9 @@ export class SynthEngine {
   private ampMod: GainNode
   private panner: StereoPannerNode
   private lfos: LfoNodes[]
-  private drive: Tone.Distortion
-  private driveTrim: Tone.Gain
-  private chorus: Tone.Chorus
-  private phaser: Tone.Phaser
-  private delay: Tone.FeedbackDelay
-  private pingPong: Tone.PingPongDelay
-  private reverb: Tone.Reverb
+  private fxUnits = new Map<string, FxUnit>()
   private master: Tone.Gain
   private limiter: Tone.Limiter
-  private reverbTimer: ReturnType<typeof setTimeout> | undefined
-  private reverbDecay: number
   private chainKey: string | null = null
 
   constructor(patch: Patch, destination: Tone.InputNode = Tone.getDestination()) {
@@ -428,15 +425,6 @@ export class SynthEngine {
       return { osc, out, dest: null }
     })
 
-    const fx = patch.fx
-    this.drive = new Tone.Distortion({ distortion: fx.drive.amount, oversample: '2x' })
-    this.driveTrim = new Tone.Gain(1)
-    this.chorus = new Tone.Chorus({ frequency: fx.chorus.rate, delayTime: 3.5, depth: fx.chorus.depth, spread: 180 }).start()
-    this.phaser = new Tone.Phaser({ frequency: fx.phaser.rate, octaves: fx.phaser.octaves, baseFrequency: 350, Q: 6 })
-    this.delay = new Tone.FeedbackDelay({ delayTime: fx.delay.time, feedback: fx.delay.feedback, maxDelay: 2 })
-    this.pingPong = new Tone.PingPongDelay({ delayTime: fx.delay.time, feedback: fx.delay.feedback, maxDelay: 2 })
-    this.reverbDecay = fx.reverb.decay
-    this.reverb = new Tone.Reverb({ decay: fx.reverb.decay, preDelay: 0.02 })
     this.master = new Tone.Gain(1)
     this.limiter = new Tone.Limiter(-1)
     this.waveform = new Tone.Waveform(1024)
@@ -448,9 +436,9 @@ export class SynthEngine {
     this.applyGlobals(patch)
   }
 
-  /** Waits for the reverb's impulse response (needed for offline rendering). */
-  ready(): Promise<void> {
-    return this.reverb.ready
+  /** Waits for reverb impulse responses (needed for offline rendering). */
+  async ready(): Promise<void> {
+    await Promise.all([...this.fxUnits.values()].map((u) => u.ready()))
   }
 
   get activeVoices() {
@@ -476,34 +464,30 @@ export class SynthEngine {
     smooth(this.ampMod.gain, 1 - Math.min(1, ampDepth) / 2, t)
     ;[p.lfo1, p.lfo2].forEach((cfg, i) => this.applyLfo(this.lfos[i], cfg, t))
 
-    // Effects
-    const fx = p.fx
-    // These setters rebuild curves or filters: only when the value changes.
-    if (this.drive.distortion !== fx.drive.amount) this.drive.distortion = fx.drive.amount
+    this.syncEffects(p)
+  }
+
+  /**
+   * Keeps one unit per effect, by id, so a knob move never rebuilds nodes.
+   * Units are created the first time their effect is switched on, and kept
+   * while it is off, so toggling doesn't regenerate a reverb.
+   */
+  private syncEffects(p: Patch) {
+    const wanted = new Map(p.fx.map((f) => [f.id, f]))
+    for (const [id, unit] of this.fxUnits) {
+      const f = wanted.get(id)
+      if (!f || unit.shape !== fxShape(f)) {
+        unit.dispose()
+        this.fxUnits.delete(id)
+        this.chainKey = null
+      }
+    }
+    for (const f of p.fx) {
+      const unit = this.fxUnits.get(f.id)
+      if (unit) unit.update(f)
+      else if (f.on) this.fxUnits.set(f.id, createFxUnit(f))
+    }
     this.wireEffects(p)
-    this.drive.wet.rampTo(fx.drive.mix, 0.03)
-    this.driveTrim.gain.rampTo(1 - 0.55 * fx.drive.amount * fx.drive.mix, 0.03)
-    this.chorus.frequency.rampTo(fx.chorus.rate, 0.05)
-    if (this.chorus.depth !== fx.chorus.depth) this.chorus.depth = fx.chorus.depth
-    this.chorus.wet.rampTo(fx.chorus.mix, 0.03)
-    this.phaser.frequency.rampTo(fx.phaser.rate, 0.05)
-    if (this.phaser.octaves !== fx.phaser.octaves) this.phaser.octaves = fx.phaser.octaves
-    this.phaser.wet.rampTo(fx.phaser.mix, 0.03)
-    for (const d of [this.delay, this.pingPong]) {
-      d.delayTime.rampTo(fx.delay.time, 0.08)
-      d.feedback.rampTo(fx.delay.feedback, 0.03)
-    }
-    this.delay.wet.rampTo(fx.delay.mix, 0.03)
-    this.pingPong.wet.rampTo(fx.delay.mix, 0.03)
-    this.reverb.wet.rampTo(fx.reverb.mix, 0.03)
-    if (fx.reverb.decay !== this.reverbDecay) {
-      // Regenerating the impulse response is expensive: wait until the knob rests.
-      this.reverbDecay = fx.reverb.decay
-      clearTimeout(this.reverbTimer)
-      this.reverbTimer = setTimeout(() => {
-        this.reverb.decay = this.reverbDecay
-      }, 250)
-    }
   }
 
   /**
@@ -513,26 +497,54 @@ export class SynthEngine {
    * disconnected is not rendered at all.
    */
   private wireEffects(p: Patch) {
-    const fx = p.fx
-    const chain: { key: string; nodes: Tone.ToneAudioNode[] }[] = [
-      { key: 'drive', nodes: fx.drive.on ? [this.drive, this.driveTrim] : [] },
-      { key: 'chorus', nodes: fx.chorus.on ? [this.chorus] : [] },
-      { key: 'phaser', nodes: fx.phaser.on ? [this.phaser] : [] },
-      { key: fx.delay.pingPong ? 'pingpong' : 'delay', nodes: fx.delay.on ? [fx.delay.pingPong ? this.pingPong : this.delay] : [] },
-      { key: 'reverb', nodes: fx.reverb.on ? [this.reverb] : [] },
-    ]
-    const key = chain.filter((c) => c.nodes.length).map((c) => c.key).join('>')
+    const chain = p.fx.filter((f) => f.on)
+    const key = chain.map((f) => f.id).join('>')
     if (key === this.chainKey) return
     this.chainKey = key
     this.panner.disconnect()
-    for (const n of [this.drive, this.driveTrim, this.chorus, this.phaser, this.delay, this.pingPong, this.reverb]) n.disconnect()
-    const nodes = chain.flatMap((c) => c.nodes)
+    for (const unit of this.fxUnits.values()) for (const n of unit.nodes) n.disconnect()
+    const nodes = chain.flatMap((f) => this.fxUnits.get(f.id)?.nodes ?? [])
     Tone.connect(this.panner, nodes[0] ?? this.master)
     if (nodes.length) Tone.connectSeries(...nodes, this.master)
   }
 
+  private waveCache = new Map<string, PeriodicWave>()
+
+  /** Sets an oscillator's waveform: a built-in type, or the patch's custom shape. */
+  applyWave(osc: OscillatorNode, wave: Wave, shape: Harmonics) {
+    if (wave === 'custom') {
+      const next = this.periodicWave(shape)
+      if (appliedWave.get(osc) === next) return
+      appliedWave.set(osc, next)
+      osc.setPeriodicWave(next)
+    } else if (appliedWave.get(osc) !== wave) {
+      appliedWave.set(osc, wave)
+      osc.type = wave
+    }
+  }
+
+  private periodicWave(shape: Harmonics): PeriodicWave {
+    const key = JSON.stringify(shape)
+    let wave = this.waveCache.get(key)
+    if (wave) return wave
+    // Dragging a harmonic makes a new shape on every move: don't keep them all.
+    if (this.waveCache.size > 64) this.waveCache.clear()
+    const real = new Float32Array(HARMONICS + 1)
+    const imag = new Float32Array(HARMONICS + 1)
+    for (let i = 0; i < HARMONICS; i++) {
+      real[i + 1] = coef(shape.cos, i)
+      imag[i + 1] = coef(shape.sin, i)
+    }
+    const silent = real.every((v) => v === 0) && imag.every((v) => v === 0)
+    // Normalizing an all-zero wave divides by zero: make it a near-silent one instead.
+    if (silent) imag[1] = 1e-6
+    wave = this.ctx.createPeriodicWave(real, imag, { disableNormalization: silent })
+    this.waveCache.set(key, wave)
+    return wave
+  }
+
   private applyLfo(l: LfoNodes, cfg: Lfo, t: number) {
-    if (l.osc.type !== cfg.wave) l.osc.type = cfg.wave
+    this.applyWave(l.osc, cfg.wave, cfg.shape)
     smooth(l.osc.frequency, cfg.rate, t, 0.03)
     const dest = cfg.depth > 0 && cfg.dest !== 'off' ? cfg.dest : null
     if (dest !== l.dest) {
@@ -668,7 +680,6 @@ export class SynthEngine {
 
   dispose() {
     this.allNotesOff()
-    clearTimeout(this.reverbTimer)
     for (const n of [this.bend, this.vibrato]) {
       n.stop()
       n.disconnect()
@@ -682,6 +693,8 @@ export class SynthEngine {
     this.voiceBus.disconnect()
     this.ampMod.disconnect()
     this.panner.disconnect()
-    for (const n of [this.drive, this.driveTrim, this.chorus, this.phaser, this.delay, this.pingPong, this.reverb, this.master, this.limiter, this.waveform]) n.dispose()
+    for (const unit of this.fxUnits.values()) unit.dispose()
+    this.fxUnits.clear()
+    for (const n of [this.master, this.limiter, this.waveform]) n.dispose()
   }
 }

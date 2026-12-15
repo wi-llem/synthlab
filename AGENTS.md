@@ -26,12 +26,15 @@ src/
 ├── synth/
 │   ├── patch.ts          Patch type, DEFAULT_PATCH, normalizePatch (validates saved/shared patches)
 │   ├── engine.ts         SynthEngine: voices from raw Web Audio nodes, LFOs, FX chain, sustain/bend/vibrato
+│   ├── effects.ts        One unit of audio nodes per effect in the patch's effects list
+│   ├── waveshape.ts      Custom waveforms as harmonics: drawing ↔ harmonics, standard shapes, validation
 │   ├── presets.ts        Factory presets, grouped
 │   └── offline.ts        Faster-than-real-time rendering with Tone.Offline
 ├── components/
 │   ├── Sections.tsx      The editor panels: FM, Filter, Amp, LFO, FX
 │   ├── controls.tsx      Shared controls: Card, Segmented, Toggle, WavePicker, EnvelopeEditor
 │   ├── Knob.tsx          Knob control (drag, wheel, arrow keys, double-tap to reset)
+│   ├── WaveEditor.tsx    Custom waveform editor: draw a cycle or drag harmonic bars
 │   ├── Keyboard.tsx      Multitouch on-screen keyboard and computer-keyboard input
 │   ├── PresetBar.tsx     Preset browser, save, share, and the Sheet modal used elsewhere
 │   ├── Settings.tsx      Settings sheet: audio buffer and MIDI

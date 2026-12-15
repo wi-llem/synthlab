@@ -1,7 +1,25 @@
-import { DEFAULT_PATCH as D, RATIOS, type Algorithm, type FilterType, type Lfo, type LfoDest, type Patch, type VoiceMode } from '../synth/patch'
+import { useState } from 'react'
+import {
+  DEFAULT_PATCH as D,
+  FX_DEFAULTS,
+  FX_TYPES,
+  MAX_FX,
+  newFx,
+  RATIOS,
+  type Algorithm,
+  type FilterType,
+  type Fx,
+  type FxOf,
+  type FxType,
+  type Lfo,
+  type LfoDest,
+  type Patch,
+  type VoiceMode,
+} from '../synth/patch'
 import { Card, EnvelopeEditor, Knobs, Segmented, Toggle, WavePicker } from './controls'
 import { fmt } from './format'
 import { Knob } from './Knob'
+import { Sheet } from './PresetBar'
 
 export type Edit = (change: (draft: Patch) => void) => void
 interface Props {
@@ -19,7 +37,7 @@ export function OscSection({ patch: p, edit }: Props) {
   return (
     <>
       <Card title="Carrier" className="accent-osc">
-        <WavePicker label="Carrier waveform" value={p.carrier.wave} onChange={(w) => edit((d) => void (d.carrier.wave = w))} />
+        <WavePicker label="Carrier waveform" osc={p.carrier} set={(c) => edit((d) => c(d.carrier))} />
         <Knobs>
           <Knob label="Octave" value={p.carrier.octave} min={-2} max={2} step={1} format={fmt.signedInt} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.octave = v))} />
           <Knob label="Unison" value={p.carrier.unison} min={1} max={4} step={1} format={fmt.int} defaultValue={1} onChange={(v) => edit((d) => void (d.carrier.unison = v))} />
@@ -28,7 +46,7 @@ export function OscSection({ patch: p, edit }: Props) {
         </Knobs>
       </Card>
       <Card title="Modulator" className="accent-osc">
-        <WavePicker label="Modulator waveform" value={p.mod.wave} onChange={(w) => edit((d) => void (d.mod.wave = w))} />
+        <WavePicker label="Modulator waveform" osc={p.mod} set={(c) => edit((d) => c(d.mod))} />
         <Knobs>
           <Knob label="Ratio" value={p.mod.ratio} min={0.25} max={16} steps={RATIOS} format={fmt.ratio} defaultValue={1} onChange={(v) => edit((d) => void (d.mod.ratio = v))} />
           <Knob label="Fine" value={p.mod.fine} min={-100} max={100} step={1} bipolar format={fmt.cents} defaultValue={0} onChange={(v) => edit((d) => void (d.mod.fine = v))} />
@@ -51,7 +69,7 @@ function Operator3({ patch: p, edit }: Props) {
     <>
       <Card title="Operator 3" className={`accent-osc${off}`} right={<Toggle label="Operator 3 on" on={o.on} onChange={(v) => edit((d) => void (d.op3.on = v))} />}>
         <Segmented label="Algorithm" options={ALGORITHM_OPTIONS} value={o.algorithm} onChange={(a) => edit((d) => void (d.op3.algorithm = a))} small />
-        <WavePicker label="Operator 3 waveform" value={o.wave} onChange={(w) => edit((d) => void (d.op3.wave = w))} />
+        <WavePicker label="Operator 3 waveform" osc={o} set={(c) => edit((d) => c(d.op3))} />
         <Knobs>
           <Knob label="Ratio" value={o.ratio} min={0.25} max={16} steps={RATIOS} format={fmt.ratio} defaultValue={D.op3.ratio} onChange={(v) => edit((d) => void (d.op3.ratio = v))} />
           <Knob label="Fine" value={o.fine} min={-100} max={100} step={1} bipolar format={fmt.cents} defaultValue={0} onChange={(v) => edit((d) => void (d.op3.fine = v))} />
@@ -147,7 +165,7 @@ function LfoCard({ title, lfo, set }: { title: string; lfo: Lfo; set: (change: (
   return (
     <Card title={title} className="accent-lfo">
       <Segmented label={`${title} destination`} options={DEST_OPTIONS} value={lfo.dest} onChange={(v) => set((l) => void (l.dest = v))} small />
-      <WavePicker label={`${title} waveform`} value={lfo.wave} onChange={(w) => set((l) => void (l.wave = w))} />
+      <WavePicker label={`${title} waveform`} osc={lfo} set={set} />
       <Knobs>
         <Knob label="Rate" value={lfo.rate} min={0.05} max={30} curve="log" format={fmt.hz} defaultValue={5} onChange={(v) => set((l) => void (l.rate = v))} />
         <Knob label="Depth" value={lfo.depth} min={0} max={1} format={fmt.pct} defaultValue={0} disabled={lfo.dest === 'off'} onChange={(v) => set((l) => void (l.depth = v))} />
@@ -165,57 +183,157 @@ export function LfoSection({ patch: p, edit }: Props) {
   )
 }
 
+const FX_INFO: Record<FxType, { label: string; about: string }> = {
+  drive: { label: 'Drive', about: 'Saturation and grit' },
+  chorus: { label: 'Chorus', about: 'Thickens and widens' },
+  phaser: { label: 'Phaser', about: 'Sweeping, swirling notches' },
+  delay: { label: 'Delay', about: 'Echoes, mono or ping-pong' },
+  reverb: { label: 'Reverb', about: 'Room and space' },
+}
+
+type SetFx<F extends Fx> = (change: (f: F) => void) => void
+
+function FxKnobs({ fx, set }: { fx: Fx; set: SetFx<Fx> }) {
+  const D = FX_DEFAULTS
+  switch (fx.type) {
+    case 'drive': {
+      const s = set as SetFx<FxOf<'drive'>>
+      return (
+        <Knobs>
+          <Knob label="Amount" value={fx.amount} min={0} max={1} format={fmt.pct} defaultValue={D.drive.amount} onChange={(v) => s((f) => void (f.amount = v))} />
+          <Knob label="Mix" value={fx.mix} min={0} max={1} format={fmt.pct} defaultValue={D.drive.mix} onChange={(v) => s((f) => void (f.mix = v))} />
+        </Knobs>
+      )
+    }
+    case 'chorus': {
+      const s = set as SetFx<FxOf<'chorus'>>
+      return (
+        <Knobs>
+          <Knob label="Rate" value={fx.rate} min={0.05} max={10} curve="log" format={fmt.hz} defaultValue={D.chorus.rate} onChange={(v) => s((f) => void (f.rate = v))} />
+          <Knob label="Depth" value={fx.depth} min={0} max={1} format={fmt.pct} defaultValue={D.chorus.depth} onChange={(v) => s((f) => void (f.depth = v))} />
+          <Knob label="Mix" value={fx.mix} min={0} max={1} format={fmt.pct} defaultValue={D.chorus.mix} onChange={(v) => s((f) => void (f.mix = v))} />
+        </Knobs>
+      )
+    }
+    case 'phaser': {
+      const s = set as SetFx<FxOf<'phaser'>>
+      return (
+        <Knobs>
+          <Knob label="Rate" value={fx.rate} min={0.05} max={10} curve="log" format={fmt.hz} defaultValue={D.phaser.rate} onChange={(v) => s((f) => void (f.rate = v))} />
+          <Knob label="Range" value={fx.octaves} min={0.5} max={6} format={(v) => `${v.toFixed(1)} oct`} defaultValue={D.phaser.octaves} onChange={(v) => s((f) => void (f.octaves = v))} />
+          <Knob label="Mix" value={fx.mix} min={0} max={1} format={fmt.pct} defaultValue={D.phaser.mix} onChange={(v) => s((f) => void (f.mix = v))} />
+        </Knobs>
+      )
+    }
+    case 'delay': {
+      const s = set as SetFx<FxOf<'delay'>>
+      return (
+        <>
+          <Segmented
+            label="Delay type"
+            small
+            options={[
+              { value: 'mono', label: 'Mono' },
+              { value: 'pp', label: 'Ping-pong' },
+            ]}
+            value={fx.pingPong ? 'pp' : 'mono'}
+            onChange={(v) => s((f) => void (f.pingPong = v === 'pp'))}
+          />
+          <Knobs>
+            <Knob label="Time" value={fx.time} min={0.02} max={1.5} curve="pow" format={fmt.time} defaultValue={D.delay.time} onChange={(v) => s((f) => void (f.time = v))} />
+            <Knob label="Feedback" value={fx.feedback} min={0} max={0.9} format={fmt.pct} defaultValue={D.delay.feedback} onChange={(v) => s((f) => void (f.feedback = v))} />
+            <Knob label="Mix" value={fx.mix} min={0} max={1} format={fmt.pct} defaultValue={D.delay.mix} onChange={(v) => s((f) => void (f.mix = v))} />
+          </Knobs>
+        </>
+      )
+    }
+    case 'reverb': {
+      const s = set as SetFx<FxOf<'reverb'>>
+      return (
+        <Knobs>
+          <Knob label="Size" value={fx.decay} min={0.2} max={6} curve="pow" format={fmt.time} defaultValue={D.reverb.decay} onChange={(v) => s((f) => void (f.decay = v))} />
+          <Knob label="Mix" value={fx.mix} min={0} max={1} format={fmt.pct} defaultValue={D.reverb.mix} onChange={(v) => s((f) => void (f.mix = v))} />
+        </Knobs>
+      )
+    }
+  }
+}
+
+function AddEffectSheet({ onAdd, onClose }: { onAdd: (type: FxType) => void; onClose: () => void }) {
+  return (
+    <Sheet title="Add effect" onClose={onClose}>
+      <div className="fx-menu">
+        {FX_TYPES.map((t) => (
+          <button key={t} type="button" className="preset-item fx-menu-item" onClick={() => onAdd(t)}>
+            <span>{FX_INFO[t].label}</span>
+            <small>{FX_INFO[t].about}</small>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  )
+}
+
 export function FxSection({ patch: p, edit }: Props) {
-  const fx = p.fx
+  const [adding, setAdding] = useState(false)
+  const list = p.fx
+  const seen: Partial<Record<FxType, number>> = {}
+
+  const editList = (change: (list: Fx[]) => void) => edit((d) => change(d.fx))
+  const move = (i: number, by: number) =>
+    editList((l) => {
+      const [f] = l.splice(i, 1)
+      l.splice(i + by, 0, f)
+    })
+
   return (
     <>
-      <Card title="Drive" className={`accent-fx${fx.drive.on ? '' : ' off'}`} right={<Toggle label="Drive on" on={fx.drive.on} onChange={(v) => edit((d) => void (d.fx.drive.on = v))} />}>
-        <Knobs>
-          <Knob label="Amount" value={fx.drive.amount} min={0} max={1} format={fmt.pct} defaultValue={D.fx.drive.amount} onChange={(v) => edit((d) => void (d.fx.drive.amount = v))} />
-          <Knob label="Mix" value={fx.drive.mix} min={0} max={1} format={fmt.pct} defaultValue={D.fx.drive.mix} onChange={(v) => edit((d) => void (d.fx.drive.mix = v))} />
-        </Knobs>
-      </Card>
-      <Card title="Chorus" className={`accent-fx${fx.chorus.on ? '' : ' off'}`} right={<Toggle label="Chorus on" on={fx.chorus.on} onChange={(v) => edit((d) => void (d.fx.chorus.on = v))} />}>
-        <Knobs>
-          <Knob label="Rate" value={fx.chorus.rate} min={0.05} max={10} curve="log" format={fmt.hz} defaultValue={D.fx.chorus.rate} onChange={(v) => edit((d) => void (d.fx.chorus.rate = v))} />
-          <Knob label="Depth" value={fx.chorus.depth} min={0} max={1} format={fmt.pct} defaultValue={D.fx.chorus.depth} onChange={(v) => edit((d) => void (d.fx.chorus.depth = v))} />
-          <Knob label="Mix" value={fx.chorus.mix} min={0} max={1} format={fmt.pct} defaultValue={D.fx.chorus.mix} onChange={(v) => edit((d) => void (d.fx.chorus.mix = v))} />
-        </Knobs>
-      </Card>
-      <Card title="Phaser" className={`accent-fx${fx.phaser.on ? '' : ' off'}`} right={<Toggle label="Phaser on" on={fx.phaser.on} onChange={(v) => edit((d) => void (d.fx.phaser.on = v))} />}>
-        <Knobs>
-          <Knob label="Rate" value={fx.phaser.rate} min={0.05} max={10} curve="log" format={fmt.hz} defaultValue={D.fx.phaser.rate} onChange={(v) => edit((d) => void (d.fx.phaser.rate = v))} />
-          <Knob label="Range" value={fx.phaser.octaves} min={0.5} max={6} format={(v) => `${v.toFixed(1)} oct`} defaultValue={D.fx.phaser.octaves} onChange={(v) => edit((d) => void (d.fx.phaser.octaves = v))} />
-          <Knob label="Mix" value={fx.phaser.mix} min={0} max={1} format={fmt.pct} defaultValue={D.fx.phaser.mix} onChange={(v) => edit((d) => void (d.fx.phaser.mix = v))} />
-        </Knobs>
-      </Card>
-      <Card
-        title="Delay"
-        className={`accent-fx${fx.delay.on ? '' : ' off'}`}
-        right={<Toggle label="Delay on" on={fx.delay.on} onChange={(v) => edit((d) => void (d.fx.delay.on = v))} />}
-      >
-        <Segmented
-          label="Delay type"
-          small
-          options={[
-            { value: 'mono', label: 'Mono' },
-            { value: 'pp', label: 'Ping-pong' },
-          ]}
-          value={fx.delay.pingPong ? 'pp' : 'mono'}
-          onChange={(v) => edit((d) => void (d.fx.delay.pingPong = v === 'pp'))}
+      {list.map((fx, i) => {
+        // The first of a type keeps the plain name, so it keeps the MIDI learn
+        // IDs ("<Card title>/<label>") the fixed effect cards had.
+        const n = (seen[fx.type] = (seen[fx.type] ?? 0) + 1)
+        const title = n > 1 ? `${FX_INFO[fx.type].label} ${n}` : FX_INFO[fx.type].label
+        const set: SetFx<Fx> = (change) =>
+          editList((l) => {
+            const f = l.find((x) => x.id === fx.id)
+            if (f) change(f)
+          })
+        return (
+          <Card
+            key={fx.id}
+            title={title}
+            className={`accent-fx${fx.on ? '' : ' off'}`}
+            right={
+              <div className="fx-actions">
+                <button type="button" className="icon-btn small" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  ↑
+                </button>
+                <button type="button" className="icon-btn small" aria-label={`Move ${title} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)}>
+                  ↓
+                </button>
+                <Toggle label={`${title} on`} on={fx.on} onChange={(v) => set((f) => void (f.on = v))} />
+                <button type="button" className="icon-btn small" aria-label={`Remove ${title}`} onClick={() => editList((l) => void l.splice(i, 1))}>
+                  ×
+                </button>
+              </div>
+            }
+          >
+            <FxKnobs fx={fx} set={set} />
+          </Card>
+        )
+      })}
+      <button type="button" className="preset-item add-fx" disabled={list.length >= MAX_FX} onClick={() => setAdding(true)}>
+        {list.length >= MAX_FX ? `Up to ${MAX_FX} effects` : '+ Add effect'}
+      </button>
+      {adding && (
+        <AddEffectSheet
+          onAdd={(t) => {
+            editList((l) => void l.push(newFx(t, l)))
+            setAdding(false)
+          }}
+          onClose={() => setAdding(false)}
         />
-        <Knobs>
-          <Knob label="Time" value={fx.delay.time} min={0.02} max={1.5} curve="pow" format={fmt.time} defaultValue={D.fx.delay.time} onChange={(v) => edit((d) => void (d.fx.delay.time = v))} />
-          <Knob label="Feedback" value={fx.delay.feedback} min={0} max={0.9} format={fmt.pct} defaultValue={D.fx.delay.feedback} onChange={(v) => edit((d) => void (d.fx.delay.feedback = v))} />
-          <Knob label="Mix" value={fx.delay.mix} min={0} max={1} format={fmt.pct} defaultValue={D.fx.delay.mix} onChange={(v) => edit((d) => void (d.fx.delay.mix = v))} />
-        </Knobs>
-      </Card>
-      <Card title="Reverb" className={`accent-fx${fx.reverb.on ? '' : ' off'}`} right={<Toggle label="Reverb on" on={fx.reverb.on} onChange={(v) => edit((d) => void (d.fx.reverb.on = v))} />}>
-        <Knobs>
-          <Knob label="Size" value={fx.reverb.decay} min={0.2} max={6} curve="pow" format={fmt.time} defaultValue={D.fx.reverb.decay} onChange={(v) => edit((d) => void (d.fx.reverb.decay = v))} />
-          <Knob label="Mix" value={fx.reverb.mix} min={0} max={1} format={fmt.pct} defaultValue={D.fx.reverb.mix} onChange={(v) => edit((d) => void (d.fx.reverb.mix = v))} />
-        </Knobs>
-      </Card>
+      )}
     </>
   )
 }
