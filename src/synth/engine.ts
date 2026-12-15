@@ -9,6 +9,11 @@ import type { Envelope, FilterType, Lfo, Patch } from './patch'
  *     carriers ─► carrierMix ─┐
  *     noise ─► noiseGain ─────┴► filter(s) ─► vca ─► voiceBus
  *
+ *   operator 3 (only built when switched on), depending on the algorithm:
+ *     stack     op3 ─► op3Env ─► op3Amt ─► modulator.frequency
+ *     parallel  op3 ─► op3Env ─► op3Amt ─► carrier.frequency (×unison)
+ *     dual      op3 ─► op3Env ─► op3Amt ─► filter(s), indexGain ─► op3.frequency
+ *
  *   global:
  *     voiceBus ─► ampMod (tremolo) ─► panner ─► drive ─► chorus ─► phaser
  *              ─► delay ─► reverb ─► master ─► limiter ─► speakers
@@ -81,6 +86,10 @@ class Voice {
   private indexGain: GainNode
   private idxLfo: GainNode
   private carrierMix: GainNode
+  private op3: OscillatorNode | null = null
+  private op3Env: GainNode | null = null
+  private op3Amt: GainNode | null = null // FM deviation in Hz, or output level in dual
+  private op3Lfo: GainNode | null = null
   private noiseSrc: AudioBufferSourceNode | null = null
   private noiseGain: GainNode | null = null
   private filters: BiquadFilterNode[] = []
@@ -88,7 +97,7 @@ class Voice {
   private readonly engine: SynthEngine
   private readonly p: Patch // the patch the voice was started with (structure)
 
-  constructor(engine: SynthEngine, note: number, velocity: number, t: number, fromFreq?: number) {
+  constructor(engine: SynthEngine, note: number, velocity: number, t: number) {
     this.engine = engine
     this.p = engine.patch
     const p = this.p
@@ -99,7 +108,6 @@ class Voice {
     this.freq = midiToFreq(note)
 
     const cf = this.carrierFreq(this.freq)
-    const startCf = fromFreq ? this.carrierFreq(fromFreq) : cf
 
     // Carriers (unison stack)
     this.carrierMix = ctx.createGain()
@@ -107,7 +115,7 @@ class Voice {
     for (let i = 0; i < p.carrier.unison; i++) {
       const osc = ctx.createOscillator()
       osc.type = p.carrier.wave
-      osc.frequency.setValueAtTime(startCf, t)
+      osc.frequency.setValueAtTime(cf, t)
       osc.detune.value = this.unisonDetune(i)
       osc.connect(this.carrierMix)
       engine.pitchBus.connect(osc.detune)
@@ -117,15 +125,15 @@ class Voice {
     // Modulator → envelope → index (Hz of deviation) → carrier frequencies
     this.modulator = ctx.createOscillator()
     this.modulator.type = p.mod.wave
-    this.modulator.frequency.setValueAtTime(startCf * p.mod.ratio, t)
+    this.modulator.frequency.setValueAtTime(cf * p.mod.ratio, t)
     this.modulator.detune.value = p.mod.fine
     engine.pitchBus.connect(this.modulator.detune)
 
     this.modEnv = ctx.createGain()
     this.indexGain = ctx.createGain()
-    this.indexGain.gain.setValueAtTime(p.mod.index * startCf * p.mod.ratio, t)
+    this.indexGain.gain.setValueAtTime(p.mod.index * cf * p.mod.ratio, t)
     this.idxLfo = ctx.createGain()
-    this.idxLfo.gain.setValueAtTime(startCf * p.mod.ratio, t)
+    this.idxLfo.gain.setValueAtTime(cf * p.mod.ratio, t)
     engine.indexBus.connect(this.idxLfo)
     this.idxLfo.connect(this.indexGain.gain)
 
@@ -138,13 +146,39 @@ class Voice {
     for (let i = 0; i < stages; i++) {
       const f = ctx.createBiquadFilter()
       f.type = p.filter.type
-      f.frequency.setValueAtTime(this.cutoffFor(fromFreq ?? this.freq), t)
+      f.frequency.setValueAtTime(this.cutoffFor(this.freq), t)
       f.Q.value = i === 0 ? filterQ(p.filter.type, p.filter.resonance) : filterQ(p.filter.type, 0)
       engine.cutoffBus.connect(f.detune)
       this.filters.push(f)
     }
     this.carrierMix.connect(this.filters[0])
     for (let i = 1; i < this.filters.length; i++) this.filters[i - 1].connect(this.filters[i])
+
+    if (p.op3.on) {
+      const o = p.op3
+      this.op3 = ctx.createOscillator()
+      this.op3.type = o.wave
+      this.op3.frequency.setValueAtTime(cf * o.ratio, t)
+      this.op3.detune.value = o.fine
+      engine.pitchBus.connect(this.op3.detune)
+      this.op3Env = ctx.createGain()
+      this.op3Amt = ctx.createGain()
+      this.op3Amt.gain.setValueAtTime(this.op3Depth(p, cf), t)
+      this.op3.connect(this.op3Env).connect(this.op3Amt)
+      if (o.algorithm === 'dual') {
+        this.op3Amt.connect(this.filters[0])
+        this.indexGain.connect(this.op3.frequency)
+      } else {
+        // The FM LFO moves both modulators' indexes, so it changes the timbre
+        // the same way whichever algorithm is used.
+        this.op3Lfo = ctx.createGain()
+        this.op3Lfo.gain.setValueAtTime(cf * o.ratio, t)
+        engine.indexBus.connect(this.op3Lfo)
+        this.op3Lfo.connect(this.op3Amt.gain)
+        if (o.algorithm === 'stack') this.op3Amt.connect(this.modulator.frequency)
+        else for (const c of this.carriers) this.op3Amt.connect(c.frequency)
+      }
+    }
 
     if (p.noise > 0) {
       this.noiseSrc = ctx.createBufferSource()
@@ -160,18 +194,25 @@ class Voice {
     this.filters[this.filters.length - 1].connect(this.vca)
     this.vca.connect(engine.voiceBus)
 
-    if (fromFreq && fromFreq !== this.freq) this.glideTo(note, t, p.voice.glide)
-
     this.trigger(t, velocity, true)
 
     for (const c of this.carriers) c.start(t)
     this.modulator.start(t)
+    this.op3?.start(t)
     this.noiseSrc?.start(t, Math.random() * 1.5)
     this.carriers[0].onended = () => this.dispose()
   }
 
   private carrierFreq(f: number) {
     return f * Math.pow(2, this.p.carrier.octave)
+  }
+
+  /** op3's index in Hz of deviation, or its level when it is a carrier. */
+  private op3Depth(p: Patch, cf: number) {
+    // The algorithm is fixed when the voice starts; switching op3 off fades
+    // out sounding notes, since their nodes can't be removed mid-note.
+    if (!p.op3.on) return 0
+    return this.p.op3.algorithm === 'dual' ? p.op3.level : p.op3.index * cf * p.op3.ratio
   }
 
   private unisonDetune(i: number) {
@@ -196,6 +237,7 @@ class Voice {
     envOn(this.vca.gain, t, p.amp.env, 0, peak, fresh)
     const a = p.mod.envAmount
     envOn(this.modEnv.gain, t, p.mod.env, 1 - a, 1, fresh)
+    if (this.op3Env) envOn(this.op3Env.gain, t, p.op3.env, 1 - p.op3.envAmount, 1, fresh)
     const cents = p.filter.envAmount * 1200
     for (const f of this.filters) envOn(f.detune, t, p.filter.env, 0, cents, fresh)
   }
@@ -206,6 +248,7 @@ class Voice {
     const p = this.engine.patch
     envOff(this.vca.gain, t, p.amp.env, 0)
     envOff(this.modEnv.gain, t, p.mod.env, 1 - p.mod.envAmount)
+    if (this.op3Env) envOff(this.op3Env.gain, t, p.op3.env, 1 - p.op3.envAmount)
     for (const f of this.filters) envOff(f.detune, t, p.filter.env, 0)
     this.stopAt(t + Math.max(p.amp.env.release, 0.005) * 1.6 + 0.05)
   }
@@ -224,6 +267,7 @@ class Voice {
     this.stopped = true
     for (const c of this.carriers) c.stop(t)
     this.modulator.stop(t)
+    this.op3?.stop(t)
     this.noiseSrc?.stop(t)
   }
 
@@ -241,6 +285,11 @@ class Voice {
     set(this.modulator.frequency, cf * p.mod.ratio)
     set(this.indexGain.gain, p.mod.index * cf * p.mod.ratio)
     set(this.idxLfo.gain, cf * p.mod.ratio)
+    if (this.op3 && this.op3Amt) {
+      set(this.op3.frequency, cf * p.op3.ratio)
+      set(this.op3Amt.gain, this.op3Depth(p, cf))
+      if (this.op3Lfo) set(this.op3Lfo.gain, cf * p.op3.ratio)
+    }
     for (const f of this.filters) set(f.frequency, this.cutoffFor(this.freq))
   }
 
@@ -256,6 +305,13 @@ class Voice {
     smooth(this.modulator.detune, p.mod.fine, t)
     smooth(this.indexGain.gain, p.mod.index * cf * p.mod.ratio, t)
     smooth(this.idxLfo.gain, cf * p.mod.ratio, t)
+    if (this.op3 && this.op3Amt) {
+      this.op3.type = p.op3.wave
+      smooth(this.op3.frequency, cf * p.op3.ratio, t)
+      smooth(this.op3.detune, p.op3.fine, t)
+      smooth(this.op3Amt.gain, this.op3Depth(p, cf), t)
+      if (this.op3Lfo) smooth(this.op3Lfo.gain, cf * p.op3.ratio, t)
+    }
     this.filters.forEach((f, i) => {
       if (f.type !== p.filter.type) f.type = p.filter.type
       smooth(f.frequency, this.cutoffFor(this.freq), t)
@@ -274,6 +330,14 @@ class Voice {
     }
     e.pitchBus.disconnect(this.modulator.detune)
     e.indexBus.disconnect(this.idxLfo)
+    if (this.op3) {
+      e.pitchBus.disconnect(this.op3.detune)
+      if (this.op3Lfo) e.indexBus.disconnect(this.op3Lfo)
+      this.op3.disconnect()
+      this.op3Env?.disconnect()
+      this.op3Amt?.disconnect()
+      this.op3Lfo?.disconnect()
+    }
     for (const f of this.filters) {
       e.cutoffBus.disconnect(f.detune)
       f.disconnect()
@@ -303,7 +367,6 @@ export class SynthEngine {
   private voices: Voice[] = []
   private held: { note: number; velocity: number }[] = []
   private monoVoice: Voice | null = null
-  private lastFreq: number | null = null
   private sustain = false
   /** Notes let go while the sustain pedal was down. */
   private sustained = new Set<number>()
@@ -522,14 +585,14 @@ export class SynthEngine {
         v.glideTo(note, t, p.voice.glide)
         if (p.voice.mode === 'mono') v.trigger(t, velocity, false)
       } else {
+        // Glide only between overlapping notes: a note after a gap starts on
+        // pitch, so a slide is something you play rather than an accident.
         if (v && !v.finished) v.kill(t)
         this.makeRoom(t)
-        const from = p.voice.glide > 0 ? this.lastFreq ?? undefined : undefined
-        this.monoVoice = new Voice(this, note, velocity, t, from)
+        this.monoVoice = new Voice(this, note, velocity, t)
         this.voices.push(this.monoVoice)
       }
     }
-    this.lastFreq = midiToFreq(note)
   }
 
   noteOff(note: number, at?: number) {
@@ -550,7 +613,6 @@ export class SynthEngine {
     if (back) {
       v.glideTo(back.note, t, p.voice.glide)
       if (p.voice.mode === 'mono') v.trigger(t, back.velocity, false)
-      this.lastFreq = midiToFreq(back.note)
     } else if (this.sustain) {
       this.sustained.add(note)
     } else {

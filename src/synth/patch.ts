@@ -10,6 +10,13 @@ export type FilterType = (typeof FILTER_TYPES)[number]
 export const LFO_DESTS = ['off', 'pitch', 'cutoff', 'index', 'amp', 'pan'] as const
 export type LfoDest = (typeof LFO_DESTS)[number]
 
+// How operator 3 is wired in:
+//   stack     op3 → modulator → carrier (op3 makes the modulator's waveform richer)
+//   parallel  op3 + modulator → carrier (two independent sets of sidebands)
+//   dual      modulator → carrier + op3 (op3 is a second, audible carrier)
+export const ALGORITHMS = ['stack', 'parallel', 'dual'] as const
+export type Algorithm = (typeof ALGORITHMS)[number]
+
 export const VOICE_MODES = ['poly', 'mono', 'legato'] as const
 export type VoiceMode = (typeof VOICE_MODES)[number]
 
@@ -41,6 +48,17 @@ export interface Patch {
     fine: number // cents
     index: number // FM modulation index (depth)
     envAmount: number // 0 = static index, 1 = index fully follows the envelope
+    env: Envelope
+  }
+  op3: {
+    on: boolean
+    algorithm: Algorithm
+    wave: Wave
+    ratio: number // op3 frequency = carrier frequency × ratio
+    fine: number // cents
+    index: number // FM index when op3 is a modulator (stack, parallel)
+    level: number // 0..1, output level when op3 is a carrier (dual)
+    envAmount: number // 0 = static index/level, 1 = fully follows op3's envelope
     env: Envelope
   }
   noise: number // 0..1 white noise mixed into the filter
@@ -84,6 +102,17 @@ export const DEFAULT_PATCH: Patch = {
     index: 2,
     envAmount: 0.5,
     env: { attack: 0.005, decay: 0.6, sustain: 0.3, release: 0.5 },
+  },
+  op3: {
+    on: false,
+    algorithm: 'stack',
+    wave: 'sine',
+    ratio: 2,
+    fine: 0,
+    index: 1,
+    level: 0.5,
+    envAmount: 0.5,
+    env: { attack: 0.005, decay: 0.4, sustain: 0.2, release: 0.5 },
   },
   noise: 0,
   filter: {
@@ -155,6 +184,7 @@ export function normalizePatch(input: unknown): Patch {
   const p = obj(input)
   const c = obj(p?.carrier)
   const m = obj(p?.mod)
+  const o3 = obj(p?.op3)
   const f = obj(p?.filter)
   const a = obj(p?.amp)
   const vo = obj(p?.voice)
@@ -179,6 +209,17 @@ export function normalizePatch(input: unknown): Patch {
       index: clamp(m?.index, 0, 20, d.mod.index),
       envAmount: clamp(m?.envAmount, 0, 1, d.mod.envAmount),
       env: envelope(m?.env, d.mod.env),
+    },
+    op3: {
+      on: bool(o3?.on, d.op3.on),
+      algorithm: oneOf(o3?.algorithm, ALGORITHMS, d.op3.algorithm),
+      wave: oneOf(o3?.wave, WAVES, d.op3.wave),
+      ratio: clamp(o3?.ratio, 0.25, 16, d.op3.ratio),
+      fine: clamp(o3?.fine, -100, 100, d.op3.fine),
+      index: clamp(o3?.index, 0, 20, d.op3.index),
+      level: clamp(o3?.level, 0, 1, d.op3.level),
+      envAmount: clamp(o3?.envAmount, 0, 1, d.op3.envAmount),
+      env: envelope(o3?.env, d.op3.env),
     },
     noise: clamp(p?.noise, 0, 1, d.noise),
     filter: {

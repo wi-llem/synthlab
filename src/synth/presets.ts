@@ -88,6 +88,40 @@ export const PRESET_GROUPS: PresetGroup[] = [
     ],
   },
   {
+    name: 'Three operators',
+    presets: [
+      makePatch({
+        name: 'DX Tine EP',
+        // Parallel: a low-ratio modulator gives the body, a high-ratio one a short metallic tine on the attack.
+        mod: { ratio: 1, index: 1.8, envAmount: 0.8, env: { attack: 0, decay: 1.4, sustain: 0.15, release: 0.4 } },
+        op3: { on: true, algorithm: 'parallel', ratio: 14, index: 2.5, envAmount: 1, env: { attack: 0, decay: 0.06, sustain: 0, release: 0.05 } },
+        filter: { cutoff: 10000, keyTrack: 0.2 },
+        amp: { velocity: 0.8, env: { attack: 0.002, decay: 2.6, sustain: 0, release: 0.4 } },
+        fx: { ...fx.off, chorus: { on: true, rate: 0.7, depth: 0.3, mix: 0.3 }, reverb: { on: true, decay: 2, mix: 0.18 } },
+      }),
+      makePatch({
+        name: 'Stack Brass',
+        // Stack: op3 roughens the modulator, and the slow mod envelope makes the tone brighten as it swells.
+        mod: { ratio: 1, index: 2.2, envAmount: 0.9, env: { attack: 0.08, decay: 0.5, sustain: 0.6, release: 0.2 } },
+        op3: { on: true, algorithm: 'stack', ratio: 1, index: 1.2, envAmount: 0.7, env: { attack: 0.12, decay: 0.6, sustain: 0.5, release: 0.2 } },
+        filter: { cutoff: 6000, keyTrack: 0.4 },
+        amp: { velocity: 0.6, env: { attack: 0.05, decay: 0.3, sustain: 0.8, release: 0.2 } },
+        lfo1: { wave: 'sine', rate: 5.2, depth: 0.1, dest: 'pitch' },
+        fx: { ...fx.off, reverb: { on: true, decay: 1.8, mix: 0.18 } },
+      }),
+      makePatch({
+        name: 'Octave Organ',
+        // Dual: op3 is a second carrier an octave up, both lightly modulated by the same modulator.
+        mod: { ratio: 1, index: 0.7, envAmount: 0.3, env: { attack: 0, decay: 0.1, sustain: 0, release: 0.1 } },
+        op3: { on: true, algorithm: 'dual', ratio: 2, fine: 3, level: 0.6, envAmount: 0 },
+        filter: { cutoff: 7000 },
+        amp: { velocity: 0, level: 0.65, env: { attack: 0.004, decay: 0.1, sustain: 1, release: 0.08 } },
+        lfo2: { wave: 'sine', rate: 6, depth: 0.3, dest: 'pan' },
+        fx: { ...fx.off, chorus: { on: true, rate: 5.5, depth: 0.25, mix: 0.35 }, reverb: { on: true, decay: 1.6, mix: 0.15 } },
+      }),
+    ],
+  },
+  {
     name: 'Bass',
     presets: [
       makePatch({
@@ -126,6 +160,18 @@ export const PRESET_GROUPS: PresetGroup[] = [
         amp: { velocity: 0.2, level: 0.9, env: { attack: 0.004, decay: 0.3, sustain: 1, release: 0.15 } },
         voice: { mode: 'legato', glide: 0.05 },
         fx: { ...fx.off, drive: { on: true, amount: 0.15, mix: 0.5 } },
+      }),
+      makePatch({
+        name: 'Boom Bap 808',
+        // A clean decaying sub that sits under samples. No glide and no attack transient: a fast pitch slide or
+        // FM burst at the start of a sub reads as a kick or tom. Drive adds harmonics so the bass still reads on
+        // phone and laptop speakers.
+        carrier: { octave: -1 },
+        mod: { ratio: 1, index: 1, envAmount: 0.9, env: { attack: 0, decay: 0.35, sustain: 0.1, release: 0.2 } },
+        filter: { cutoff: 900, keyTrack: 0.3, envAmount: 0.8, env: { attack: 0, decay: 0.18, sustain: 0, release: 0.2 } },
+        amp: { velocity: 0.5, level: 0.9, env: { attack: 0.004, decay: 1.8, sustain: 0.25, release: 0.35 } },
+        voice: { mode: 'mono', glide: 0 },
+        fx: { ...fx.off, drive: { on: true, amount: 0.28, mix: 0.55 } },
       }),
     ],
   },

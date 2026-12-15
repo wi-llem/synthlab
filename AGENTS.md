@@ -1,6 +1,6 @@
 # AGENTS.md
 
-SynthLab is a mobile-first, two-operator FM synthesizer that runs in the browser. It's built with React 19, TypeScript and Vite, and uses Tone.js for the effects. You design a sound (a patch), play it from the on-screen keyboard, the computer keyboard or a MIDI keyboard, and save it locally or share it as a link. The app has no backend: it's a static site that deploys to GitHub Pages.
+SynthLab is a mobile-first FM synthesizer (two operators plus an optional third) that runs in the browser. It's built with React 19, TypeScript and Vite, and uses Tone.js for the effects. You design a sound (a patch), play it from the on-screen keyboard, the computer keyboard or a MIDI keyboard, and save it locally or share it as a link. The app has no backend: it's a static site that deploys to GitHub Pages.
 
 ## Commands
 

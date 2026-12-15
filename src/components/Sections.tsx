@@ -1,4 +1,4 @@
-import { DEFAULT_PATCH as D, RATIOS, type FilterType, type Lfo, type LfoDest, type Patch, type VoiceMode } from '../synth/patch'
+import { DEFAULT_PATCH as D, RATIOS, type Algorithm, type FilterType, type Lfo, type LfoDest, type Patch, type VoiceMode } from '../synth/patch'
 import { Card, EnvelopeEditor, Knobs, Segmented, Toggle, WavePicker } from './controls'
 import { fmt } from './format'
 import { Knob } from './Knob'
@@ -8,6 +8,12 @@ interface Props {
   patch: Patch
   edit: Edit
 }
+
+const ALGORITHM_OPTIONS: { value: Algorithm; label: string; title: string }[] = [
+  { value: 'stack', label: 'Stack', title: 'Op 3 modulates the modulator' },
+  { value: 'parallel', label: 'Parallel', title: 'Op 3 and the modulator both modulate the carrier' },
+  { value: 'dual', label: 'Dual', title: 'Op 3 is a second carrier, modulated by the modulator' },
+]
 
 export function OscSection({ patch: p, edit }: Props) {
   return (
@@ -32,6 +38,34 @@ export function OscSection({ patch: p, edit }: Props) {
       </Card>
       <Card title="Modulation envelope" className="accent-osc">
         <EnvelopeEditor env={p.mod.env} defaults={D.mod.env} onChange={(e) => edit((d) => void (d.mod.env = e))} />
+      </Card>
+      <Operator3 patch={p} edit={edit} />
+    </>
+  )
+}
+
+function Operator3({ patch: p, edit }: Props) {
+  const o = p.op3
+  const off = o.on ? '' : ' off'
+  return (
+    <>
+      <Card title="Operator 3" className={`accent-osc${off}`} right={<Toggle label="Operator 3 on" on={o.on} onChange={(v) => edit((d) => void (d.op3.on = v))} />}>
+        <Segmented label="Algorithm" options={ALGORITHM_OPTIONS} value={o.algorithm} onChange={(a) => edit((d) => void (d.op3.algorithm = a))} small />
+        <WavePicker label="Operator 3 waveform" value={o.wave} onChange={(w) => edit((d) => void (d.op3.wave = w))} />
+        <Knobs>
+          <Knob label="Ratio" value={o.ratio} min={0.25} max={16} steps={RATIOS} format={fmt.ratio} defaultValue={D.op3.ratio} onChange={(v) => edit((d) => void (d.op3.ratio = v))} />
+          <Knob label="Fine" value={o.fine} min={-100} max={100} step={1} bipolar format={fmt.cents} defaultValue={0} onChange={(v) => edit((d) => void (d.op3.fine = v))} />
+          {/* Separate knobs rather than one relabelled knob, so each keeps its own MIDI learn ID. */}
+          {o.algorithm === 'dual' ? (
+            <Knob label="Level" value={o.level} min={0} max={1} format={fmt.pct} defaultValue={D.op3.level} onChange={(v) => edit((d) => void (d.op3.level = v))} />
+          ) : (
+            <Knob label="Index" value={o.index} min={0} max={20} curve="pow" format={fmt.num} defaultValue={D.op3.index} onChange={(v) => edit((d) => void (d.op3.index = v))} />
+          )}
+          <Knob label="Env amt" value={o.envAmount} min={0} max={1} format={fmt.pct} defaultValue={D.op3.envAmount} onChange={(v) => edit((d) => void (d.op3.envAmount = v))} />
+        </Knobs>
+      </Card>
+      <Card title="Operator 3 envelope" className={`accent-osc${off}`}>
+        <EnvelopeEditor env={o.env} defaults={D.op3.env} onChange={(e) => edit((d) => void (d.op3.env = e))} />
       </Card>
     </>
   )
