@@ -23,6 +23,7 @@ src/
 ├── midi.ts               useMidi hook: Web MIDI access, devices, channel filter, message parsing
 ├── midiLearn.ts          MIDI learn: CC → knob assignments; knobs register as "<Card title>/<label>"
 ├── storage.ts            localStorage (user patches, current patch) and share links (#p=… in the URL)
+├── sequencer.ts          Step sequence model (4/4, 1/16 grid), its storage, and the lookahead player
 ├── synth/
 │   ├── patch.ts          Patch type, DEFAULT_PATCH, normalizePatch (validates saved/shared patches)
 │   ├── engine.ts         SynthEngine: voices from raw Web Audio nodes, LFOs, FX chain, sustain/bend/vibrato
@@ -31,13 +32,14 @@ src/
 │   ├── presets.ts        Factory presets, grouped
 │   └── offline.ts        Faster-than-real-time rendering with Tone.Offline
 ├── components/
-│   ├── Sections.tsx      The editor panels: FM, Filter, Amp, LFO, FX
+│   ├── Sections.tsx      The editor panels: FM, Filter, Amp, LFO, FX (the Seq tab is Sequencer.tsx)
 │   ├── controls.tsx      Shared controls: Card, Segmented, Toggle, WavePicker, EnvelopeEditor
 │   ├── Knob.tsx          Knob control (drag, wheel, arrow keys, double-tap to reset)
 │   ├── WaveEditor.tsx    Custom waveform editor: draw a cycle or drag harmonic bars
 │   ├── Keyboard.tsx      Multitouch on-screen keyboard and computer-keyboard input
 │   ├── PresetBar.tsx     Preset browser, save, share, and the Sheet modal used elsewhere
 │   ├── Settings.tsx      Settings sheet: audio buffer and MIDI
+│   ├── Sequencer.tsx     Seq tab: transport, BPM and the piano roll
 │   ├── Scope.tsx         Output oscilloscope
 │   └── format.ts         Value formatters for knob labels
 ├── App.css, index.css    Styles

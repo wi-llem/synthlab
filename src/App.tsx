@@ -4,6 +4,7 @@ import './App.css'
 import { Keyboard } from './components/Keyboard'
 import { PresetBar } from './components/PresetBar'
 import { Scope } from './components/Scope'
+import { SequencerPanel } from './components/Sequencer'
 import { Settings } from './components/Settings'
 import { AmpSection, FilterSection, FxSection, LfoSection, OscSection, type Edit } from './components/Sections'
 import { useMidi } from './midi'
@@ -19,6 +20,7 @@ const TABS = [
   { id: 'amp', label: 'Amp', Section: AmpSection },
   { id: 'lfo', label: 'LFO', Section: LfoSection },
   { id: 'fx', label: 'FX', Section: FxSection },
+  { id: 'seq', label: 'Seq', Section: null },
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
@@ -269,8 +271,8 @@ export default function App() {
       <main className="panels">
         {TABS.map(({ id, label, Section }) => (
           <div key={id} id={`panel-${id}`} role="tabpanel" className={`panel panel-${id}${tab === id ? ' active' : ''}`}>
-            <h2 className="panel-title">{label}</h2>
-            <Section patch={patch} edit={edit} />
+            <h2 className="panel-title">{id === 'seq' ? 'Sequencer' : label}</h2>
+            {Section ? <Section patch={patch} edit={edit} /> : <SequencerPanel getEngine={ensureEngine} />}
           </div>
         ))}
       </main>

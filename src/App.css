@@ -174,6 +174,7 @@
 .tab-amp.on { border-color: var(--amp); }
 .tab-lfo.on { border-color: var(--lfo); }
 .tab-fx.on { border-color: var(--fx); }
+.tab-seq.on { border-color: var(--seq); }
 
 .panels {
   flex: 1;
@@ -202,6 +203,7 @@
 .panel-amp { --accent: var(--amp); }
 .panel-lfo { --accent: var(--lfo); }
 .panel-fx { --accent: var(--fx); }
+.panel-seq { --accent: var(--seq); }
 
 /* ---------- Cards ---------- */
 
@@ -902,6 +904,10 @@
   .panel.active {
     display: flex;
   }
+  /* The piano roll needs width: a full row under the editor columns. */
+  .panel-seq {
+    grid-column: 1 / -1;
+  }
   .panel-title {
     display: block;
     margin: 0;
@@ -1041,4 +1047,202 @@
   border-radius: 6px;
   background: none;
   font-size: 12px;
+}
+
+/* ---------- Sequencer ---------- */
+
+.seq {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.seq-transport,
+.seq-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.seq-play {
+  width: 46px;
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--seq);
+  font-size: 16px;
+}
+
+.seq-play.on {
+  background: var(--seq);
+  color: var(--bg);
+}
+
+.seq-bpm {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.seq-bpm button {
+  width: 30px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--card-2);
+  font-size: 16px;
+}
+
+.seq-bpm input {
+  width: 56px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+
+.seq-bpm input::-webkit-inner-spin-button,
+.seq-bpm input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.seq-bpm span {
+  margin-left: 2px;
+}
+
+.seq-sig {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.seq-clear {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  font-size: 13px;
+}
+
+.seq-clear:disabled {
+  opacity: 0.4;
+}
+
+.seq-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.seq-scroll {
+  max-height: 52dvh;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+}
+
+.seq-roll {
+  position: relative;
+  display: flex;
+}
+
+.seq-keys {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 44px;
+}
+
+.seq-key {
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid #d5d9df;
+  border-radius: 0;
+  background: #eef1f4;
+  color: #4a525d;
+  font-size: 9px;
+  line-height: 1;
+  text-align: right;
+}
+
+.seq-key.black {
+  border-bottom-color: #0b0d10;
+  background: #1f242b;
+}
+
+.seq-grid {
+  position: relative;
+  flex: none;
+  /* Lines every step, darker every beat, darkest every bar (Ableton's grid). */
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to right, #3a424d 1px, transparent 1px),
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size:
+    calc(var(--cell) * 16) 100%,
+    calc(var(--cell) * 4) 100%,
+    var(--cell) 100%,
+    100% 18px;
+  cursor: pointer;
+  /* Drags scroll the grid; taps edit it. */
+  touch-action: pan-x pan-y;
+}
+
+.seq-row-black {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgb(0 0 0 / 0.22);
+  pointer-events: none;
+}
+
+.seq-note {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--seq);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.seq-note-handle {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 12px;
+  cursor: ew-resize;
+  /* Dragging the edge resizes the note instead of scrolling. */
+  touch-action: none;
+}
+
+.seq-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: none;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 1;
 }
