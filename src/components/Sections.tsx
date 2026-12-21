@@ -17,6 +17,7 @@ import {
   type VoiceMode,
 } from '../synth/patch'
 import { Card, EnvelopeEditor, Knobs, Segmented, Toggle, WavePicker } from './controls'
+import { EXPLAINERS, FX_EXPLAINERS, FX_ORDER_TIP, op3Explainer } from './explainers'
 import { fmt } from './format'
 import { Knob } from './Knob'
 import { Sheet } from './PresetBar'
@@ -36,7 +37,7 @@ const ALGORITHM_OPTIONS: { value: Algorithm; label: string; title: string }[] = 
 export function OscSection({ patch: p, edit }: Props) {
   return (
     <>
-      <Card title="Carrier" className="accent-osc">
+      <Card title="Carrier" className="accent-osc" info={EXPLAINERS.carrier}>
         <WavePicker label="Carrier waveform" osc={p.carrier} set={(c) => edit((d) => c(d.carrier))} />
         <Knobs>
           <Knob label="Octave" value={p.carrier.octave} min={-2} max={2} step={1} format={fmt.signedInt} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.octave = v))} />
@@ -45,7 +46,7 @@ export function OscSection({ patch: p, edit }: Props) {
           <Knob label="Noise" value={p.noise} min={0} max={1} format={fmt.pct} defaultValue={0} onChange={(v) => edit((d) => void (d.noise = v))} />
         </Knobs>
       </Card>
-      <Card title="Modulator" className="accent-osc">
+      <Card title="Modulator" className="accent-osc" info={EXPLAINERS.modulator}>
         <WavePicker label="Modulator waveform" osc={p.mod} set={(c) => edit((d) => c(d.mod))} />
         <Knobs>
           <Knob label="Ratio" value={p.mod.ratio} min={0.25} max={16} steps={RATIOS} format={fmt.ratio} defaultValue={1} onChange={(v) => edit((d) => void (d.mod.ratio = v))} />
@@ -54,7 +55,7 @@ export function OscSection({ patch: p, edit }: Props) {
           <Knob label="Env amt" value={p.mod.envAmount} min={0} max={1} format={fmt.pct} defaultValue={D.mod.envAmount} onChange={(v) => edit((d) => void (d.mod.envAmount = v))} />
         </Knobs>
       </Card>
-      <Card title="Modulation envelope" className="accent-osc">
+      <Card title="Modulation envelope" className="accent-osc" info={EXPLAINERS.modEnvelope}>
         <EnvelopeEditor env={p.mod.env} defaults={D.mod.env} onChange={(e) => edit((d) => void (d.mod.env = e))} />
       </Card>
       <Operator3 patch={p} edit={edit} />
@@ -67,7 +68,7 @@ function Operator3({ patch: p, edit }: Props) {
   const off = o.on ? '' : ' off'
   return (
     <>
-      <Card title="Operator 3" className={`accent-osc${off}`} right={<Toggle label="Operator 3 on" on={o.on} onChange={(v) => edit((d) => void (d.op3.on = v))} />}>
+      <Card title="Operator 3" className={`accent-osc${off}`} info={op3Explainer(o.algorithm)} right={<Toggle label="Operator 3 on" on={o.on} onChange={(v) => edit((d) => void (d.op3.on = v))} />}>
         <Segmented label="Algorithm" options={ALGORITHM_OPTIONS} value={o.algorithm} onChange={(a) => edit((d) => void (d.op3.algorithm = a))} small />
         <WavePicker label="Operator 3 waveform" osc={o} set={(c) => edit((d) => c(d.op3))} />
         <Knobs>
@@ -82,7 +83,7 @@ function Operator3({ patch: p, edit }: Props) {
           <Knob label="Env amt" value={o.envAmount} min={0} max={1} format={fmt.pct} defaultValue={D.op3.envAmount} onChange={(v) => edit((d) => void (d.op3.envAmount = v))} />
         </Knobs>
       </Card>
-      <Card title="Operator 3 envelope" className={`accent-osc${off}`}>
+      <Card title="Operator 3 envelope" className={`accent-osc${off}`} info={EXPLAINERS.op3Envelope}>
         <EnvelopeEditor env={o.env} defaults={D.op3.env} onChange={(e) => edit((d) => void (d.op3.env = e))} />
       </Card>
     </>
@@ -99,7 +100,7 @@ const FILTER_OPTIONS: { value: FilterType; label: string }[] = [
 export function FilterSection({ patch: p, edit }: Props) {
   return (
     <>
-      <Card title="Filter" className="accent-filter">
+      <Card title="Filter" className="accent-filter" info={EXPLAINERS.filter}>
         <div className="row">
           <Segmented label="Filter type" options={FILTER_OPTIONS} value={p.filter.type} onChange={(t) => edit((d) => void (d.filter.type = t))} />
           <Segmented
@@ -120,7 +121,7 @@ export function FilterSection({ patch: p, edit }: Props) {
           <Knob label="Key track" value={p.filter.keyTrack} min={0} max={1} format={fmt.pct} defaultValue={D.filter.keyTrack} onChange={(v) => edit((d) => void (d.filter.keyTrack = v))} />
         </Knobs>
       </Card>
-      <Card title="Filter envelope" className="accent-filter">
+      <Card title="Filter envelope" className="accent-filter" info={EXPLAINERS.filterEnvelope}>
         <EnvelopeEditor env={p.filter.env} defaults={D.filter.env} onChange={(e) => edit((d) => void (d.filter.env = e))} />
       </Card>
     </>
@@ -136,10 +137,10 @@ const MODE_OPTIONS: { value: VoiceMode; label: string; title: string }[] = [
 export function AmpSection({ patch: p, edit }: Props) {
   return (
     <>
-      <Card title="Amp envelope" className="accent-amp">
+      <Card title="Amp envelope" className="accent-amp" info={EXPLAINERS.ampEnvelope}>
         <EnvelopeEditor env={p.amp.env} defaults={D.amp.env} onChange={(e) => edit((d) => void (d.amp.env = e))} />
       </Card>
-      <Card title="Voice" className="accent-amp">
+      <Card title="Voice" className="accent-amp" info={EXPLAINERS.voice}>
         <Segmented label="Voice mode" options={MODE_OPTIONS} value={p.voice.mode} onChange={(m) => edit((d) => void (d.voice.mode = m))} />
         <Knobs>
           <Knob label="Glide" value={p.voice.glide} min={0} max={1} curve="pow" format={fmt.time} defaultValue={D.voice.glide} disabled={p.voice.mode === 'poly'} onChange={(v) => edit((d) => void (d.voice.glide = v))} />
@@ -163,7 +164,7 @@ const DEST_OPTIONS: { value: LfoDest; label: string; title: string }[] = [
 
 function LfoCard({ title, lfo, set }: { title: string; lfo: Lfo; set: (change: (l: Lfo) => void) => void }) {
   return (
-    <Card title={title} className="accent-lfo">
+    <Card title={title} className="accent-lfo" info={EXPLAINERS.lfo}>
       <Segmented label={`${title} destination`} options={DEST_OPTIONS} value={lfo.dest} onChange={(v) => set((l) => void (l.dest = v))} small />
       <WavePicker label={`${title} waveform`} osc={lfo} set={set} />
       <Knobs>
@@ -303,6 +304,7 @@ export function FxSection({ patch: p, edit }: Props) {
             key={fx.id}
             title={title}
             className={`accent-fx${fx.on ? '' : ' off'}`}
+            info={{ ...FX_EXPLAINERS[fx.type], tip: FX_ORDER_TIP }}
             right={
               <div className="fx-actions">
                 <button type="button" className="icon-btn small" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i, -1)}>

@@ -235,6 +235,109 @@
   color: var(--accent);
 }
 
+.card-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A 22px circle, with padding that makes the tap target 38px for fingers. */
+.info-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  margin: -5px -10px -5px -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: italic 600 13px/1 Georgia, 'Times New Roman', serif;
+  color: var(--muted);
+}
+
+.info-glyph {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.info-btn:hover,
+.info-btn:focus-visible {
+  color: var(--accent);
+}
+
+/* ---------- Card explainers ---------- */
+
+.explainer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.explainer-summary {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+  font-size: 15px;
+}
+
+.explainer-controls {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.explainer-control {
+  display: grid;
+  grid-template-columns: 6.5em 1fr;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--card);
+}
+
+.explainer-control + .explainer-control {
+  border-top: 1px solid var(--line);
+}
+
+.explainer-control dt {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.explainer-control dd {
+  margin: 0;
+  color: var(--text);
+}
+
+.explainer-tip {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
+}
+
+.explainer-tip strong {
+  margin-right: 4px;
+  color: var(--accent);
+}
+
+@media (max-width: 380px) {
+  .explainer-control {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
 .card-body {
   display: flex;
   flex-direction: column;

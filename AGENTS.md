@@ -33,7 +33,8 @@ src/
 │   └── offline.ts        Faster-than-real-time rendering with Tone.Offline
 ├── components/
 │   ├── Sections.tsx      The editor panels: FM, Filter, Amp, LFO, FX (the Seq tab is Sequencer.tsx)
-│   ├── controls.tsx      Shared controls: Card, Segmented, Toggle, WavePicker, EnvelopeEditor
+│   ├── controls.tsx      Shared controls: Card (with its info button), Segmented, Toggle, WavePicker, EnvelopeEditor
+│   ├── explainers.ts     The text behind each card's info button: a summary and one entry per control
 │   ├── Knob.tsx          Knob control (drag, wheel, arrow keys, double-tap to reset)
 │   ├── WaveEditor.tsx    Custom waveform editor: draw a cycle or drag harmonic bars
 │   ├── Keyboard.tsx      Multitouch on-screen keyboard and computer-keyboard input
@@ -52,6 +53,7 @@ public/                   Static assets (favicon)
 - **A new sound parameter:** add it to `Patch` and the defaults in `synth/patch.ts` and make sure `normalizePatch` handles it. Apply it in `synth/engine.ts`, either per voice in `Voice` or globally in `applyGlobals`, then add a control in `components/Sections.tsx`.
 - **A new preset:** `synth/presets.ts`.
 - **A new MIDI message or controller:** the `onMessage` switch in `midi.ts`, plus a handler in `MidiHandlers`. `App.tsx` wires those handlers to the engine.
+- **A new card, knob or option:** update its explainer in `components/explainers.ts` so the card's info sheet still describes every control.
 - **A new knob:** put it inside a `Card`. Its MIDI learn ID is the card title plus the knob label, so that pair must be unique, and renaming either one drops any saved CC assignment for that knob.
 - **A new setting:** `components/Settings.tsx`. Store it in `localStorage` with a `synthlab.*` key, the way `audioSettings.ts` and `midi.ts` do.
 

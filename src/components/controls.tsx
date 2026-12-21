@@ -1,22 +1,67 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { WAVES, type Envelope, type Wave } from '../synth/patch'
 import { SINE_SHAPE, standardShape, type Harmonics } from '../synth/waveshape'
 import { WaveEditor } from './WaveEditor'
+import type { Explainer } from './explainers'
 import { fmt } from './format'
 import { Knob } from './Knob'
+import { Sheet } from './PresetBar'
 import { KnobScope } from '../midiLearn'
 
-export function Card({ title, children, right, className }: { title: string; children: ReactNode; right?: ReactNode; className?: string }) {
+export function Card({ title, children, right, className, info }: { title: string; children: ReactNode; right?: ReactNode; className?: string; info?: Explainer }) {
+  const [accent, setAccent] = useState<string | null>(null)
+  const self = useRef<HTMLElement>(null)
+  // The sheet is portalled out of the card, so it can't inherit the panel's accent colour; read it at open time instead.
+  const explain = () => setAccent(self.current ? getComputedStyle(self.current).getPropertyValue('--accent') : '')
   return (
-    <section className={`card ${className ?? ''}`}>
+    <section ref={self} className={`card ${className ?? ''}`}>
       <header className="card-head">
         <h3>{title}</h3>
-        {right}
+        {(right || info) && (
+          <div className="card-head-right">
+            {right}
+            {info && (
+              <button type="button" className="info-btn" aria-label={`About ${title}`} onClick={explain}>
+                <span className="info-glyph" aria-hidden>
+                  i
+                </span>
+              </button>
+            )}
+          </div>
+        )}
       </header>
       <div className="card-body">
         <KnobScope value={title}>{children}</KnobScope>
       </div>
+      {/* Portalled to <body>, like the app's other sheets, so no card or panel styling (a switched-off card's dimming, say) can leak into it. */}
+      {accent !== null && info && createPortal(<ExplainerSheet title={title} info={info} accent={accent} onClose={() => setAccent(null)} />, document.body)}
     </section>
+  )
+}
+
+function ExplainerSheet({ title, info, accent, onClose }: { title: string; info: Explainer; accent: string; onClose: () => void }) {
+  return (
+    <div className="explainer-root" style={accent ? ({ '--accent': accent } as CSSProperties) : undefined}>
+      <Sheet title={title} onClose={onClose}>
+        <div className="explainer">
+          <p className="explainer-summary">{info.summary}</p>
+          <dl className="explainer-controls">
+            {info.controls.map((c) => (
+              <div key={c.name} className="explainer-control">
+                <dt>{c.name}</dt>
+                <dd>{c.text}</dd>
+              </div>
+            ))}
+          </dl>
+          {info.tip && (
+            <p className="explainer-tip">
+              <strong>Tip</strong> {info.tip}
+            </p>
+          )}
+        </div>
+      </Sheet>
+    </div>
   )
 }
 
