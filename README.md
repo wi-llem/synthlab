@@ -11,6 +11,7 @@ A mobile-first FM synthesizer you design yourself, in the browser. Pick waveform
 - **Effects**: drive, chorus, phaser, delay (mono or ping-pong) and reverb.
 - **20 factory presets** in five groups: keys, bells & mallets, bass, leads, pads & FX.
 - **Your patches**: save them in the browser (`localStorage`); **Share** copies a link that carries the whole patch in its URL hash.
+- **Undo and redo**: ↶ and ↷, or Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac), step through changes to the sound, including switching presets. A whole knob drag is one step. The history isn't kept after a reload and doesn't cover the sequencer.
 - **Playing**: a multitouch keyboard. Touch lower on a key for a louder note, slide across keys for a glissando, and use −/+ to change octave. On a computer, keys `A W S E D F T G Y H U J K O L P` play a chromatic run from C and `Z`/`X` change octave.
 - **MIDI**: turn it on in the settings (⚙) to play from MIDI keyboards, with velocity, sustain pedal, pitch bend (±2, 7 or 12 semitones), mod wheel (vibrato) and all-notes-off. Pick one device or all, one channel or all; devices plugged in later are picked up at once. Needs a browser with Web MIDI: Chrome, Edge, Opera or Firefox, not Safari or iOS.
 - **MIDI learn**: tap **Learn** (top bar, or in the settings), tap a knob, then move a knob or slider on your MIDI device: it now turns that knob. Assignments are kept across sounds and visits, and are listed (and removed) in the settings.
@@ -39,6 +40,7 @@ The app is static: serve `dist/` from any web server. Pushes to `main` deploy it
 | `src/synth/offline.ts` | Renders a patch faster than real time (`Tone.Offline`), for tests and previews. |
 | `src/midi.ts` | MIDI input (Web MIDI API): access, device and channel choice, and turning messages into notes and controls. |
 | `src/midiLearn.ts` | MIDI learn: which controller (CC) drives which knob, and the context knobs register with. |
+| `src/patchHistory.ts` | The patch being edited, with undo and redo. |
 | `src/storage.ts` | Saved patches, the current patch, share links. |
 | `src/components/` | Knob, controls, the section panels, keyboard, preset bar, scope. |
 

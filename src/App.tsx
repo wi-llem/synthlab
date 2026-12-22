@@ -6,11 +6,12 @@ import { PresetBar } from './components/PresetBar'
 import { Scope } from './components/Scope'
 import { SequencerPanel } from './components/Sequencer'
 import { Settings } from './components/Settings'
-import { AmpSection, FilterSection, FxSection, LfoSection, OscSection, type Edit } from './components/Sections'
+import { AmpSection, FilterSection, FxSection, LfoSection, OscSection } from './components/Sections'
 import { Segmented } from './components/controls'
 import { HeldNotes } from './heldNotes'
 import { useMidi } from './midi'
 import { knobName, MidiLearnProvider, useMidiLearn } from './midiLearn'
+import { usePatchHistory } from './patchHistory'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
 import { SynthEngine } from './synth/engine'
 import { DEFAULT_PATCH, patchesEqual, type Patch } from './synth/patch'
@@ -43,7 +44,7 @@ function initialState(): CurrentState {
 }
 
 export default function App() {
-  const [state, setState] = useState(initialState)
+  const { state, canUndo, canRedo, edit, replace, markSaved, forgetSource, undo, redo } = usePatchHistory(initialState)
   const [userPatches, setUserPatches] = useState(loadUserPatches)
   const [tab, setTab] = useState<TabId>('osc')
   // Wide screens show every editor panel at once, so they only switch between
@@ -133,11 +134,11 @@ export default function App() {
       if (!shared) return
       history.replaceState(null, '', window.location.pathname + window.location.search)
       engineRef.current?.allNotesOff()
-      setState({ patch: shared, source: null })
+      replace({ patch: shared, source: null })
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [replace])
 
   useEffect(() => {
     if (!toast) return
@@ -145,13 +146,25 @@ export default function App() {
     return () => clearTimeout(t)
   }, [toast])
 
-  const edit: Edit = useCallback((change) => {
-    setState((s) => {
-      const draft = structuredClone(s.patch)
-      change(draft)
-      return { ...s, patch: draft }
-    })
-  }, [])
+  // The history holds sounds, not sequences: undoing while the sequencer is
+  // open would change a sound whose controls are out of sight.
+  const undoable = canUndo && view === 'synth'
+  const redoable = canRedo && view === 'synth'
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const k = e.key.toLowerCase()
+      const back = k === 'z' && !e.shiftKey
+      if (!back && k !== 'y' && k !== 'z') return
+      // Text fields keep their own undo.
+      if ((e.target as Element | null)?.closest?.('input:not([type=range]):not([type=checkbox]), textarea')) return
+      e.preventDefault()
+      if (back && undoable) undo()
+      else if (!back && redoable) redo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undoable, redoable, undo, redo])
 
   const sourcePatch = useMemo(() => {
     if (!source) return null
@@ -162,7 +175,7 @@ export default function App() {
 
   const load = (p: Patch, src: CurrentState['source']) => {
     engine?.allNotesOff()
-    setState({ patch: structuredClone(p), source: src })
+    replace({ patch: structuredClone(p), source: src })
   }
 
   const step = (dir: -1 | 1) => {
@@ -182,7 +195,7 @@ export default function App() {
       : [...userPatches, saved]
     setUserPatches(list)
     saveUserPatches(list)
-    setState({ patch: saved, source: { kind: 'user', name } })
+    markSaved({ patch: saved, source: { kind: 'user', name } })
     setToast(`Saved “${name}”`)
   }
 
@@ -190,7 +203,7 @@ export default function App() {
     const list = userPatches.filter((p) => p.name !== name)
     setUserPatches(list)
     saveUserPatches(list)
-    if (source?.kind === 'user' && source.name === name) setState((s) => ({ ...s, source: null }))
+    forgetSource({ kind: 'user', name })
   }
 
   const share = async () => {
@@ -246,17 +259,31 @@ export default function App() {
     allNotesOff: stopAll,
   })
 
+  // Phones have room for these in the top bar only, wider screens (and
+  // landscape phones, which hide the top bar) next to the sound they act on.
+  const historyButtons = (place: 'top' | 'bar') => (
+    <div className={`history-btns in-${place}`}>
+      <button type="button" className="icon-btn" onClick={undo} disabled={!undoable} aria-label="Undo" title="Undo sound change (Ctrl+Z)">
+        ↶
+      </button>
+      <button type="button" className="icon-btn" onClick={redo} disabled={!redoable} aria-label="Redo" title="Redo sound change (Ctrl+Shift+Z)">
+        ↷
+      </button>
+    </div>
+  )
+
   return (
     <MidiLearnProvider value={learn}>
     <div className={`app${learning ? ' learning' : ''}`}>
       <header className="top">
         <div className="brand" aria-label="SynthLab">
           <span className="brand-mark">◢</span>
-          <span>
+          <span className="brand-name">
             Synth<b>Lab</b>
           </span>
         </div>
         <Scope waveform={engine?.waveform ?? null} />
+        {historyButtons('top')}
         {(midi.status === 'ready' || learning) && (
           <button
             type="button"
@@ -288,6 +315,7 @@ export default function App() {
         onSave={save}
         onDeleteUser={deleteUser}
         onShare={() => void share()}
+        history={historyButtons('bar')}
         lead={
           <div className={`view-switch view-${view}`}>
             <Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={(v) => selectTab(v === 'seq' ? 'seq' : lastEditorTab.current)} />

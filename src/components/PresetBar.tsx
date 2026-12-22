@@ -19,10 +19,12 @@ interface Props {
   onShare: () => void
   /** Shown before the preset controls (the wide layout's Synth/Sequencer switch). */
   lead?: React.ReactNode
+  /** Undo and redo, shown before Save. */
+  history?: React.ReactNode
 }
 
 export function PresetBar(props: Props) {
-  const { patch, source, edited, onStep, onShare, lead } = props
+  const { patch, source, edited, onStep, onShare, lead, history } = props
   const [browsing, setBrowsing] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -42,6 +44,7 @@ export function PresetBar(props: Props) {
       <button type="button" className="icon-btn" onClick={() => onStep(1)} aria-label="Next preset">
         ›
       </button>
+      {history}
       <button type="button" className="text-btn" onClick={() => setSaving(true)}>
         Save
       </button>

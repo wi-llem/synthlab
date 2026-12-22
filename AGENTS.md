@@ -22,6 +22,7 @@ src/
 ├── audioSettings.ts      Audio buffer size (latency hint) setting
 ├── midi.ts               useMidi hook: Web MIDI access, devices, channel filter, message parsing
 ├── midiLearn.ts          MIDI learn: CC → knob assignments; knobs register as "<Card title>/<label>"
+├── patchHistory.ts       usePatchHistory hook: the current patch with undo/redo; groups a drag into one step
 ├── storage.ts            localStorage (user patches, current patch) and share links (#p=… in the URL)
 ├── sequencer.ts          Step sequence model (4/4, 1/16 grid), its storage, and the lookahead player
 ├── synth/

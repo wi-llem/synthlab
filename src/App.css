@@ -67,6 +67,32 @@
   color: var(--muted);
 }
 
+.history-btns {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.history-btns.in-bar {
+  display: none;
+}
+
+/* With the Learn button there, a phone's top bar has no room for the name. */
+@media (max-width: 559px) {
+  .top:has(.learn-btn) .brand-name {
+    display: none;
+  }
+}
+
+@media (min-width: 560px) {
+  .history-btns.in-top {
+    display: none;
+  }
+  .history-btns.in-bar {
+    display: flex;
+  }
+}
+
 .text-btn {
   flex: none;
   height: 38px;
