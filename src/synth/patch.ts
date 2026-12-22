@@ -21,7 +21,7 @@ export type LfoDest = (typeof LFO_DESTS)[number]
 export const ALGORITHMS = ['stack', 'parallel', 'dual'] as const
 export type Algorithm = (typeof ALGORITHMS)[number]
 
-export const FX_TYPES = ['drive', 'chorus', 'phaser', 'delay', 'reverb'] as const
+export const FX_TYPES = ['drive', 'crusher', 'tape', 'chorus', 'phaser', 'delay', 'reverb'] as const
 export type FxType = (typeof FX_TYPES)[number]
 
 /** More than this and a phone's audio thread can't keep up. */
@@ -30,6 +30,8 @@ export const MAX_FX = 8
 /** One effect in the chain. `id` identifies it while it is edited, reordered or removed. */
 export type Fx =
   | { id: string; type: 'drive'; on: boolean; amount: number; mix: number }
+  | { id: string; type: 'crusher'; on: boolean; bits: number; rate: number; mix: number }
+  | { id: string; type: 'tape'; on: boolean; wow: number; flutter: number; tone: number; hiss: number }
   | { id: string; type: 'chorus'; on: boolean; rate: number; depth: number; mix: number }
   | { id: string; type: 'phaser'; on: boolean; rate: number; octaves: number; mix: number }
   | { id: string; type: 'delay'; on: boolean; time: number; feedback: number; pingPong: boolean; mix: number }
@@ -40,6 +42,8 @@ type FxParams<T extends FxType> = Omit<FxOf<T>, 'id' | 'type' | 'on'>
 
 export const FX_DEFAULTS: { [T in FxType]: FxParams<T> } = {
   drive: { amount: 0.3, mix: 1 },
+  crusher: { bits: 8, rate: 11025, mix: 1 },
+  tape: { wow: 0.3, flutter: 0.25, tone: 6000, hiss: 0.15 },
   chorus: { rate: 1.5, depth: 0.5, mix: 0.5 },
   phaser: { rate: 0.5, octaves: 3, mix: 0.5 },
   delay: { time: 0.3, feedback: 0.35, pingPong: true, mix: 0.25 },
@@ -212,6 +216,22 @@ function normalizeFx(v: unknown): Fx | null {
     case 'drive': {
       const d = FX_DEFAULTS.drive
       return { id, type: 'drive', on, amount: clamp(o?.amount, 0, 1, d.amount), mix: clamp(o?.mix, 0, 1, d.mix) }
+    }
+    case 'crusher': {
+      const d = FX_DEFAULTS.crusher
+      return { id, type: 'crusher', on, bits: clamp(o?.bits, 1, 16, d.bits), rate: clamp(o?.rate, 500, 48000, d.rate), mix: clamp(o?.mix, 0, 1, d.mix) }
+    }
+    case 'tape': {
+      const d = FX_DEFAULTS.tape
+      return {
+        id,
+        type: 'tape',
+        on,
+        wow: clamp(o?.wow, 0, 1, d.wow),
+        flutter: clamp(o?.flutter, 0, 1, d.flutter),
+        tone: clamp(o?.tone, 1000, 20000, d.tone),
+        hiss: clamp(o?.hiss, 0, 1, d.hiss),
+      }
     }
     case 'chorus': {
       const d = FX_DEFAULTS.chorus

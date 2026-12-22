@@ -1,5 +1,6 @@
 import * as Tone from 'tone'
 import type { Fx, FxOf, FxType } from './patch'
+import { Crusher, Tape } from './lofi'
 
 /**
  * The audio nodes of one effect in the chain. A unit lives as long as its
@@ -43,6 +44,32 @@ function build(f: Fx): FxUnit {
           trim.gain.rampTo(1 - 0.55 * d.amount * d.mix, 0.03)
         },
         dispose: () => void [drive, trim].forEach((n) => n.dispose()),
+      }
+    }
+    case 'crusher': {
+      const crusher = new Crusher(f.bits, f.rate)
+      return {
+        ...base,
+        nodes: [crusher],
+        update(next) {
+          const c = next as FxOf<'crusher'>
+          crusher.setParams(c.bits, c.rate)
+          crusher.wet.rampTo(c.mix, 0.03)
+        },
+        ready: () => crusher.ready,
+        dispose: () => void crusher.dispose(),
+      }
+    }
+    case 'tape': {
+      const tape = new Tape()
+      return {
+        ...base,
+        nodes: [tape],
+        update(next) {
+          const t = next as FxOf<'tape'>
+          tape.setParams(t.wow, t.flutter, t.tone, t.hiss)
+        },
+        dispose: () => void tape.dispose(),
       }
     }
     case 'chorus': {

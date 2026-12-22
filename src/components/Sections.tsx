@@ -17,7 +17,7 @@ import {
   type VoiceMode,
 } from '../synth/patch'
 import { Card, EnvelopeEditor, Knobs, Segmented, Toggle, WavePicker } from './controls'
-import { EXPLAINERS, FX_EXPLAINERS, FX_ORDER_TIP, op3Explainer } from './explainers'
+import { EXPLAINERS, FX_EXPLAINERS, FX_ORDER_TIP, op3Explainer, type Explainer } from './explainers'
 import { fmt } from './format'
 import { Knob } from './Knob'
 import { Sheet } from './PresetBar'
@@ -186,11 +186,15 @@ export function LfoSection({ patch: p, edit }: Props) {
 
 const FX_INFO: Record<FxType, { label: string; about: string }> = {
   drive: { label: 'Drive', about: 'Saturation and grit' },
+  crusher: { label: 'Crusher', about: 'Lo-fi bits and sample rate' },
+  tape: { label: 'Tape', about: 'Lo-fi wobble, dullness and hiss' },
   chorus: { label: 'Chorus', about: 'Thickens and widens' },
   phaser: { label: 'Phaser', about: 'Sweeping, swirling notches' },
   delay: { label: 'Delay', about: 'Echoes, mono or ping-pong' },
   reverb: { label: 'Reverb', about: 'Room and space' },
 }
+
+const withOrderTip = (e: Explainer): Explainer => ({ ...e, tip: e.tip ? `${e.tip} ${FX_ORDER_TIP}` : FX_ORDER_TIP })
 
 type SetFx<F extends Fx> = (change: (f: F) => void) => void
 
@@ -203,6 +207,27 @@ function FxKnobs({ fx, set }: { fx: Fx; set: SetFx<Fx> }) {
         <Knobs>
           <Knob label="Amount" value={fx.amount} min={0} max={1} format={fmt.pct} defaultValue={D.drive.amount} onChange={(v) => s((f) => void (f.amount = v))} />
           <Knob label="Mix" value={fx.mix} min={0} max={1} format={fmt.pct} defaultValue={D.drive.mix} onChange={(v) => s((f) => void (f.mix = v))} />
+        </Knobs>
+      )
+    }
+    case 'crusher': {
+      const s = set as SetFx<FxOf<'crusher'>>
+      return (
+        <Knobs>
+          <Knob label="Bits" value={fx.bits} min={1} max={16} step={1} format={(v) => `${Math.round(v)}-bit`} defaultValue={D.crusher.bits} onChange={(v) => s((f) => void (f.bits = v))} />
+          <Knob label="Rate" value={fx.rate} min={500} max={48000} curve="log" format={fmt.hz} defaultValue={D.crusher.rate} onChange={(v) => s((f) => void (f.rate = v))} />
+          <Knob label="Mix" value={fx.mix} min={0} max={1} format={fmt.pct} defaultValue={D.crusher.mix} onChange={(v) => s((f) => void (f.mix = v))} />
+        </Knobs>
+      )
+    }
+    case 'tape': {
+      const s = set as SetFx<FxOf<'tape'>>
+      return (
+        <Knobs>
+          <Knob label="Wow" value={fx.wow} min={0} max={1} format={fmt.pct} defaultValue={D.tape.wow} onChange={(v) => s((f) => void (f.wow = v))} />
+          <Knob label="Flutter" value={fx.flutter} min={0} max={1} format={fmt.pct} defaultValue={D.tape.flutter} onChange={(v) => s((f) => void (f.flutter = v))} />
+          <Knob label="Tone" value={fx.tone} min={1000} max={20000} curve="log" format={fmt.hz} defaultValue={D.tape.tone} onChange={(v) => s((f) => void (f.tone = v))} />
+          <Knob label="Hiss" value={fx.hiss} min={0} max={1} format={fmt.pct} defaultValue={D.tape.hiss} onChange={(v) => s((f) => void (f.hiss = v))} />
         </Knobs>
       )
     }
@@ -304,7 +329,7 @@ export function FxSection({ patch: p, edit }: Props) {
             key={fx.id}
             title={title}
             className={`accent-fx${fx.on ? '' : ' off'}`}
-            info={{ ...FX_EXPLAINERS[fx.type], tip: FX_ORDER_TIP }}
+            info={withOrderTip(FX_EXPLAINERS[fx.type])}
             right={
               <div className="fx-actions">
                 <button type="button" className="icon-btn small" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i, -1)}>

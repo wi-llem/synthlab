@@ -12,6 +12,7 @@ import {
   type Bars,
   type SeqNote,
 } from '../sequencer'
+import { useHeldNotes, type HeldNotes } from '../heldNotes'
 import type { SynthEngine } from '../synth/engine'
 import { Segmented } from './controls'
 
@@ -33,7 +34,9 @@ const LENGTHS: { value: number; label: string }[] = [
 /** A press that moves less than this is a tap; more, and the grid scrolls instead. */
 const TAP_SLOP = 8
 
-export function SequencerPanel({ getEngine }: { getEngine: () => SynthEngine }) {
+export function SequencerPanel({ getEngine, heldNotes }: { getEngine: () => SynthEngine; heldNotes: HeldNotes }) {
+  const held = useHeldNotes(heldNotes)
+  const prevHeld = useRef(held)
   const [seq, setSeq] = useState(loadSequence)
   const [playing, setPlaying] = useState(false)
   const [noteLength, setNoteLength] = useState(1)
@@ -46,6 +49,19 @@ export function SequencerPanel({ getEngine }: { getEngine: () => SynthEngine }) 
   useLayoutEffect(() => {
     getEngineRef.current = getEngine
   }, [getEngine])
+
+  // Bring a note you just played into view, so its lit key is never off-screen.
+  useEffect(() => {
+    const pressed = [...held].filter((n) => !prevHeld.current.has(n) && n >= LOW_NOTE && n <= HIGH_NOTE)
+    prevHeld.current = held
+    const el = scrollRef.current
+    // offsetParent is null while the sequencer is hidden behind another tab.
+    if (!pressed.length || !el || !el.offsetParent) return
+    const top = (HIGH_NOTE - pressed[pressed.length - 1]) * ROW_H
+    if (top < el.scrollTop || top + ROW_H > el.scrollTop + el.clientHeight) {
+      el.scrollTo({ top: top - (el.clientHeight - ROW_H) / 2, behavior: 'smooth' })
+    }
+  }, [held])
 
   const player = () => (playerRef.current ??= new SequencePlayer(() => getEngineRef.current(), seq))
 
@@ -224,7 +240,7 @@ export function SequencerPanel({ getEngine }: { getEngine: () => SynthEngine }) 
             {Array.from({ length: ROWS }, (_, i) => {
               const pitch = HIGH_NOTE - i
               return (
-                <button key={pitch} type="button" className={`seq-key${isBlack(pitch) ? ' black' : ''}`} style={{ height: ROW_H }} onClick={() => audition(pitch)} tabIndex={-1}>
+                <button key={pitch} type="button" className={`seq-key${isBlack(pitch) ? ' black' : ''}${held.has(pitch) ? ' lit' : ''}`} style={{ height: ROW_H }} onClick={() => audition(pitch)} tabIndex={-1}>
                   {pitch % 12 === 0 ? noteName(pitch) : ''}
                 </button>
               )
@@ -242,6 +258,9 @@ export function SequencerPanel({ getEngine }: { getEngine: () => SynthEngine }) 
           >
             {Array.from({ length: ROWS }, (_, i) =>
               isBlack(HIGH_NOTE - i) ? <div key={i} className="seq-row-black" style={{ top: i * ROW_H, height: ROW_H }} /> : null,
+            )}
+            {Array.from({ length: ROWS }, (_, i) =>
+              (HIGH_NOTE - i) % 12 === 0 && HIGH_NOTE - i !== LOW_NOTE ? <div key={`o${i}`} className="seq-octave" style={{ top: (i + 1) * ROW_H - 1 }} /> : null,
             )}
             {visible.map((n) => (
               <div

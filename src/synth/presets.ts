@@ -250,6 +250,46 @@ export const PRESET_GROUPS: PresetGroup[] = [
       }),
     ],
   },
+  {
+    name: 'Lo-fi',
+    presets: [
+      makePatch({
+        name: 'Lo-fi Keys',
+        mod: { ratio: 1, index: 2.4, envAmount: 1, env: { attack: 0, decay: 0.8, sustain: 0.1, release: 0.4 } },
+        filter: { cutoff: 7000, keyTrack: 0.2 },
+        amp: { velocity: 0.6, env: { attack: 0.003, decay: 2.4, sustain: 0, release: 0.5 } },
+        fx: [
+          { type: 'crusher', bits: 10, rate: 16000, mix: 0.6 },
+          { type: 'tape', wow: 0.45, flutter: 0.3, tone: 4200, hiss: 0.2 },
+          { type: 'reverb', decay: 1.8, mix: 0.2 },
+        ],
+      }),
+      makePatch({
+        name: 'Cassette Pad',
+        carrier: { wave: 'sawtooth', unison: 3, detune: 12 },
+        mod: { ratio: 1, index: 0.4, envAmount: 0 },
+        filter: { cutoff: 1800, resonance: 0.1, keyTrack: 0.3 },
+        amp: { velocity: 0.2, env: { attack: 0.8, decay: 1, sustain: 0.85, release: 2 } },
+        fx: [
+          { type: 'chorus', rate: 0.4, depth: 0.4, mix: 0.3 },
+          { type: 'reverb', decay: 3.5, mix: 0.35 },
+          { type: 'tape', wow: 0.6, flutter: 0.35, tone: 3500, hiss: 0.3 },
+        ],
+      }),
+      makePatch({
+        name: '8-Bit Lead',
+        carrier: { wave: 'square' },
+        mod: { ratio: 2, index: 0.8, envAmount: 0.6, env: { attack: 0, decay: 0.15, sustain: 0.2, release: 0.05 } },
+        filter: { cutoff: 16000, keyTrack: 0 },
+        amp: { velocity: 0, level: 0.6, env: { attack: 0.002, decay: 0.1, sustain: 0.85, release: 0.05 } },
+        voice: { mode: 'mono', glide: 0.02 },
+        fx: [
+          { type: 'crusher', bits: 4, rate: 6000, mix: 1 },
+          { type: 'delay', time: 0.18, feedback: 0.3, pingPong: true, mix: 0.18 },
+        ],
+      }),
+    ],
+  },
 ]
 
 export const FACTORY_PRESETS: Patch[] = PRESET_GROUPS.flatMap((g) => g.presets)

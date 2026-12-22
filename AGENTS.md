@@ -28,6 +28,7 @@ src/
 │   ├── patch.ts          Patch type, DEFAULT_PATCH, normalizePatch (validates saved/shared patches)
 │   ├── engine.ts         SynthEngine: voices from raw Web Audio nodes, LFOs, FX chain, sustain/bend/vibrato
 │   ├── effects.ts        One unit of audio nodes per effect in the patch's effects list
+│   ├── lofi.ts           The Crusher (AudioWorklet) and Tape effects
 │   ├── waveshape.ts      Custom waveforms as harmonics: drawing ↔ harmonics, standard shapes, validation
 │   ├── presets.ts        Factory presets, grouped
 │   └── offline.ts        Faster-than-real-time rendering with Tone.Offline

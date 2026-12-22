@@ -17,15 +17,18 @@ interface Props {
   onSave: (name: string) => void
   onDeleteUser: (name: string) => void
   onShare: () => void
+  /** Shown before the preset controls (the wide layout's Synth/Sequencer switch). */
+  lead?: React.ReactNode
 }
 
 export function PresetBar(props: Props) {
-  const { patch, source, edited, onStep, onShare } = props
+  const { patch, source, edited, onStep, onShare, lead } = props
   const [browsing, setBrowsing] = useState(false)
   const [saving, setSaving] = useState(false)
 
   return (
     <div className="preset-bar">
+      {lead}
       <button type="button" className="icon-btn" onClick={() => onStep(-1)} aria-label="Previous preset">
         ‹
       </button>

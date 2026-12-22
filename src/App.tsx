@@ -7,6 +7,8 @@ import { Scope } from './components/Scope'
 import { SequencerPanel } from './components/Sequencer'
 import { Settings } from './components/Settings'
 import { AmpSection, FilterSection, FxSection, LfoSection, OscSection, type Edit } from './components/Sections'
+import { Segmented } from './components/controls'
+import { HeldNotes } from './heldNotes'
 import { useMidi } from './midi'
 import { knobName, MidiLearnProvider, useMidiLearn } from './midiLearn'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
@@ -23,6 +25,12 @@ const TABS = [
   { id: 'seq', label: 'Seq', Section: null },
 ] as const
 type TabId = (typeof TABS)[number]['id']
+type View = 'synth' | 'seq'
+
+const VIEW_OPTIONS: { value: View; label: string }[] = [
+  { value: 'synth', label: 'Synth' },
+  { value: 'seq', label: 'Sequencer' },
+]
 
 function initialState(): CurrentState {
   const shared = patchFromHash(window.location.hash)
@@ -38,10 +46,20 @@ export default function App() {
   const [state, setState] = useState(initialState)
   const [userPatches, setUserPatches] = useState(loadUserPatches)
   const [tab, setTab] = useState<TabId>('osc')
+  // Wide screens show every editor panel at once, so they only switch between
+  // the editors and the sequencer. Deriving that from the phone tab keeps both
+  // layouts in step when the window is resized.
+  const view: View = tab === 'seq' ? 'seq' : 'synth'
+  const lastEditorTab = useRef<TabId>('osc')
+  const selectTab = (id: TabId) => {
+    if (id !== 'seq') lastEditorTab.current = id
+    setTab(id)
+  }
   const [engine, setEngine] = useState<SynthEngine | null>(null)
   const [audioOn, setAudioOn] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [heldNotes] = useState(() => new HeldNotes())
   const { patch, source } = state
   const patchRef = useRef(patch)
   const engineRef = useRef<SynthEngine | null>(null)
@@ -93,7 +111,11 @@ export default function App() {
 
   useEffect(() => {
     const start = () => ensureEngine()
-    const hidden = () => document.hidden && engineRef.current?.allNotesOff()
+    const hidden = () => {
+      if (!document.hidden) return
+      engineRef.current?.allNotesOff()
+      heldNotes.clear()
+    }
     window.addEventListener('pointerdown', start, true)
     window.addEventListener('keydown', start, true)
     document.addEventListener('visibilitychange', hidden)
@@ -102,7 +124,7 @@ export default function App() {
       window.removeEventListener('keydown', start, true)
       document.removeEventListener('visibilitychange', hidden)
     }
-  }, [ensureEngine])
+  }, [ensureEngine, heldNotes])
 
   // A share link opened in a tab that already runs the app.
   useEffect(() => {
@@ -186,8 +208,24 @@ export default function App() {
     }
   }
 
-  const noteOn = useCallback((n: number, v: number) => ensureEngine().noteOn(n, v), [ensureEngine])
-  const noteOff = useCallback((n: number) => engineRef.current?.noteOff(n), [])
+  const noteOn = useCallback(
+    (n: number, v: number) => {
+      heldNotes.press(n)
+      ensureEngine().noteOn(n, v)
+    },
+    [ensureEngine, heldNotes],
+  )
+  const noteOff = useCallback(
+    (n: number) => {
+      heldNotes.release(n)
+      engineRef.current?.noteOff(n)
+    },
+    [heldNotes],
+  )
+  const stopAll = () => {
+    engineRef.current?.allNotesOff()
+    heldNotes.clear()
+  }
 
   const { learn, controlChange } = useMidiLearn((cc, id) => setToast(`CC ${cc} → ${knobName(id)}`))
   const { learning, setLearning } = learn
@@ -205,7 +243,7 @@ export default function App() {
     sustain: (down) => engineRef.current?.setSustain(down),
     pitchBend: (cents) => engineRef.current?.setPitchBend(cents),
     modWheel: (amount) => engineRef.current?.setModWheel(amount),
-    allNotesOff: () => engineRef.current?.allNotesOff(),
+    allNotesOff: stopAll,
   })
 
   return (
@@ -233,7 +271,7 @@ export default function App() {
         <button type="button" className="icon-btn panic" onClick={() => setSettingsOpen(true)} aria-label="Settings" title="Settings">
           ⚙
         </button>
-        <button type="button" className="icon-btn panic" onClick={() => engine?.allNotesOff()} aria-label="Stop all notes" title="Stop all notes">
+        <button type="button" className="icon-btn panic" onClick={stopAll} aria-label="Stop all notes" title="Stop all notes">
           ■
         </button>
       </header>
@@ -250,6 +288,11 @@ export default function App() {
         onSave={save}
         onDeleteUser={deleteUser}
         onShare={() => void share()}
+        lead={
+          <div className={`view-switch view-${view}`}>
+            <Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={(v) => selectTab(v === 'seq' ? 'seq' : lastEditorTab.current)} />
+          </div>
+        }
       />
 
       <nav className="tabs" role="tablist" aria-label="Sections">
@@ -261,18 +304,18 @@ export default function App() {
             aria-selected={tab === t.id}
             aria-controls={`panel-${t.id}`}
             className={`tab tab-${t.id}${tab === t.id ? ' on' : ''}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => selectTab(t.id)}
           >
             {t.label}
           </button>
         ))}
       </nav>
 
-      <main className="panels">
+      <main className={`panels view-${view}`}>
         {TABS.map(({ id, label, Section }) => (
           <div key={id} id={`panel-${id}`} role="tabpanel" className={`panel panel-${id}${tab === id ? ' active' : ''}`}>
             <h2 className="panel-title">{id === 'seq' ? 'Sequencer' : label}</h2>
-            {Section ? <Section patch={patch} edit={edit} /> : <SequencerPanel getEngine={ensureEngine} />}
+            {Section ? <Section patch={patch} edit={edit} /> : <SequencerPanel getEngine={ensureEngine} heldNotes={heldNotes} />}
           </div>
         ))}
       </main>

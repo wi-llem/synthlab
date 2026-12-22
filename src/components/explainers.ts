@@ -151,6 +151,25 @@ export const FX_EXPLAINERS: Record<FxType, Explainer> = {
     summary: 'Saturates the sound, adding warmth at low amounts and grit and distortion at high amounts.',
     controls: [{ name: 'Amount', text: 'How hard the sound is driven. Higher values add more harmonics and distortion.' }, MIX],
   },
+  crusher: {
+    summary: 'Makes the sound lo-fi the digital way, like an old sampler or a game console: fewer bits add grit and fizz, a lower sample rate adds a metallic, aliased shimmer.',
+    controls: [
+      { name: 'Bits', text: 'How finely each sample is measured. 16-bit is clean; around 8-bit gets gritty; below 4-bit the sound breaks up into a harsh buzz, most noticeably as notes fade out.' },
+      { name: 'Rate', text: 'How often the sound is sampled. Lower rates lose the highs and add harsh, inharmonic overtones (aliasing) that don\u2019t follow the pitch. 48 kHz leaves the sound untouched.' },
+      MIX,
+    ],
+    tip: 'Put Crusher before Delay or Reverb to crush only the dry sound, or after them to crush the echoes and the room too.',
+  },
+  tape: {
+    summary: 'Makes the sound lo-fi the analog way, like a worn cassette: the pitch wavers, the highs and the deepest lows roll off, and hiss sits underneath.',
+    controls: [
+      { name: 'Wow', text: 'A slow, drifting pitch wobble, like a stretched tape or a warped record.' },
+      { name: 'Flutter', text: 'A fast, fine pitch shimmer, like a tape running unevenly past the head.' },
+      { name: 'Tone', text: 'Where the highs roll off. Lower settings sound duller and more muffled. It also darkens the hiss.' },
+      { name: 'Hiss', text: 'How loud the tape noise is. The hiss plays all the time while the effect is on, even between notes, just like a real tape.' },
+    ],
+    tip: 'Combine with Crusher for a sampled-from-cassette sound, and add a little Drive before it for tape saturation.',
+  },
   chorus: {
     summary: 'Layers slightly delayed, slowly wavering copies of the sound to make it thicker and wider.',
     controls: [
