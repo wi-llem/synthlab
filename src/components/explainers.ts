@@ -98,10 +98,11 @@ export const EXPLAINERS = {
     summary:
       'An LFO (low-frequency oscillator) is a slow, inaudible wave that moves another setting up and down by itself, for vibrato, tremolo, filter wobbles and other movement.',
     controls: [
-      { name: 'Destination', text: 'What the LFO moves. Pitch gives vibrato, Cutoff sweeps the filter, FM changes the modulation index (the timbre), Amp gives tremolo and Pan moves the sound left and right. Off disconnects it.' },
+      { name: 'Destination', text: 'What the LFO moves. Pitch gives vibrato, Cutoff sweeps the filter, FM changes the modulation index (the timbre), Amp gives tremolo and Pan moves the sound left and right. Knob lets you tap any knob on the FM, Filter or Amp panels for the LFO to move. Off disconnects it.' },
+      { name: 'Change', text: 'Shown when the destination is Knob: picks a different knob. Envelope times, glide, octave and others marked "Set once per note" take the LFO\u2019s value when each note starts, or for Release when it ends, so they don\u2019t move during a held note.' },
       { name: 'Waveform', text: 'The shape of the movement: sine and triangle sweep smoothly, square jumps between two values and saw ramps up then drops. Custom lets you draw your own.' },
       { name: 'Rate', text: 'How fast it moves, in cycles per second.' },
-      { name: 'Depth', text: 'How far it moves the destination. At 0 it has no effect.' },
+      { name: 'Depth', text: 'How far it moves the destination. At 0 it has no effect. With Knob, 100% is half the knob\u2019s travel each way, around where the knob is set.' },
     ],
     tip: 'For a natural vibrato, try Pitch at about 5 Hz with a small depth.',
   },

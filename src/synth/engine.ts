@@ -1,7 +1,9 @@
 import * as Tone from 'tone'
 import { createFxUnit, fxShape, type FxUnit } from './effects'
+import { modTarget, readTarget, withTarget, type ModTarget } from './modTargets'
 import type { Envelope, FilterType, Lfo, Patch, StandardWave, Wave } from './patch'
-import { coef, HARMONICS, type Harmonics } from './waveshape'
+import { fromPos, toPos, valueAt } from './scale'
+import { coef, HARMONICS, synthesize, type Harmonics } from './waveshape'
 
 /*
  * Signal flow
@@ -25,12 +27,37 @@ import { coef, HARMONICS, type Harmonics } from './waveshape'
  * envelope + LFO". The two LFOs are shared by all voices: each feeds a bus
  * (pitch in cents, cutoff in cents, FM index), and every voice connects the
  * buses to its parameters. Tone.js provides the effects.
+ *
+ * An LFO pointed at a knob goes through a ModChain, which turns "knob position
+ * + LFO" into the change in the setting's value; that feeds a bus per setting.
+ * Settings only read when a note starts can't be driven by a signal: for those
+ * the LFO's value is worked out in JS at that moment (see `notePatch`).
  */
 
 const MAX_VOICES = 8
 const VOICE_HEADROOM = 0.36
 
-type LfoNodes = { osc: OscillatorNode; out: GainNode; dest: Lfo['dest'] | null }
+interface LfoNodes {
+  osc: OscillatorNode
+  out: GainNode
+  to: AudioNode | AudioParam | null
+  /** Where the LFO's cycle was (0–1) at time `at`: an oscillator can't be asked. */
+  phase: number
+  at: number
+  rate: number
+}
+
+/** The LFO signal in, the change in one setting out. Shared by every voice. */
+interface ModChain {
+  key: string
+  /** Knob position + LFO, −1 to 1, to the setting's value; its input range stops the LFO at the knob's ends. */
+  shaper: WaveShaperNode
+  pos: ConstantSourceNode
+  /** Minus the setting's own value, which the parameters already have. */
+  base: ConstantSourceNode
+}
+
+const CURVE_POINTS = 4097
 
 function hold(p: AudioParam, t: number) {
   const anyP = p as AudioParam & { cancelAndHoldAtTime?: (t: number) => void }
@@ -77,6 +104,44 @@ function filterQ(type: FilterType, resonance: number) {
   return type === 'lowpass' || type === 'highpass' ? -3 + resonance * 27 : 0.6 + resonance * resonance * 18
 }
 
+/** A setting's value in the units of the parameter its bus feeds. */
+function paramValue(id: ModTarget, v: number, p: Patch): number {
+  switch (id) {
+    case 'noise':
+      return noiseLevel(v)
+    case 'filter.cutoff':
+      return 1200 * Math.log2(v)
+    case 'filter.resonance':
+      return filterQ(p.filter.type, v)
+    case 'amp.level':
+      return v * VOICE_HEADROOM
+    case 'master':
+      return v * v
+    default:
+      return v
+  }
+}
+
+const noiseLevel = (v: number) => v * v * 0.6
+
+/** An LFO's value (−1 to 1) at a point in its cycle. The oscillator's own square and saw peak a little lower. */
+function waveAt(cfg: Lfo, phase: number): number {
+  switch (cfg.wave) {
+    case 'sine':
+      return Math.sin(2 * Math.PI * phase)
+    case 'triangle':
+      return phase < 0.25 ? 4 * phase : phase < 0.75 ? 2 - 4 * phase : 4 * phase - 4
+    case 'square':
+      return phase < 0.5 ? 1 : -1
+    case 'sawtooth':
+      return phase < 0.5 ? 2 * phase : 2 * phase - 2
+    case 'custom': {
+      const samples = synthesize(cfg.shape, 128)
+      return samples[Math.floor(phase * 128) % 128]
+    }
+  }
+}
+
 class Voice {
   readonly started: number
   note: number
@@ -101,11 +166,16 @@ class Voice {
   private vca: GainNode
   private readonly engine: SynthEngine
   private readonly p: Patch // the patch the voice was started with (structure)
+  private octave: number
+  /** Connections from the engine's setting buses, some through a gain that scales them for this voice. */
+  private wired = new Set<ModTarget>()
+  private links: { bus: GainNode; to: AudioNode | AudioParam; gain?: GainNode; scale?: () => number }[] = []
 
   constructor(engine: SynthEngine, note: number, velocity: number, t: number) {
     this.engine = engine
-    this.p = engine.patch
+    this.p = engine.notePatch(t)
     const p = this.p
+    this.octave = p.carrier.octave
     const ctx = engine.ctx
     this.started = t
     this.note = note
@@ -185,14 +255,7 @@ class Voice {
       }
     }
 
-    if (p.noise > 0) {
-      this.noiseSrc = ctx.createBufferSource()
-      this.noiseSrc.buffer = engine.noiseBuffer
-      this.noiseSrc.loop = true
-      this.noiseGain = ctx.createGain()
-      this.noiseGain.gain.value = p.noise * p.noise * 0.6
-      this.noiseSrc.connect(this.noiseGain).connect(this.filters[0])
-    }
+    if (p.noise > 0) this.addNoise(t)
 
     this.vca = ctx.createGain()
     this.vca.gain.value = 0
@@ -204,12 +267,95 @@ class Voice {
     for (const c of this.carriers) c.start(t)
     this.modulator.start(t)
     this.op3?.start(t)
-    this.noiseSrc?.start(t, Math.random() * 1.5)
     this.carriers[0].onended = () => this.dispose()
+    this.wireTargets(t)
+  }
+
+  private addNoise(t: number): GainNode {
+    const { ctx, noiseBuffer, patch } = this.engine
+    this.noiseSrc = ctx.createBufferSource()
+    this.noiseSrc.buffer = noiseBuffer
+    this.noiseSrc.loop = true
+    const gain = (this.noiseGain = ctx.createGain())
+    gain.gain.value = noiseLevel(patch.noise)
+    this.noiseSrc.connect(gain).connect(this.filters[0])
+    this.noiseSrc.start(t, Math.random() * 1.5)
+    return gain
+  }
+
+  /**
+   * Connects the settings LFOs are pointed at. Only those: on phones every
+   * extra node counts, times eight voices.
+   */
+  private wireTargets(t: number) {
+    if (this.stopped) return
+    for (const id of this.engine.liveTargets) {
+      if (this.wired.has(id)) continue
+      this.wired.add(id)
+      this.wireTarget(id, t)
+    }
+  }
+
+  private wireTarget(id: ModTarget, t: number) {
+    const bus = this.engine.settingBus(id)
+    const link = (to: AudioNode | AudioParam, scale?: () => number) => {
+      if (!scale) {
+        bus.connect(to as AudioNode)
+        this.links.push({ bus, to })
+        return
+      }
+      const gain = this.engine.ctx.createGain()
+      gain.gain.value = scale()
+      bus.connect(gain)
+      gain.connect(to as AudioNode)
+      this.links.push({ bus, to: gain, gain, scale })
+    }
+    const cf = () => this.carrierFreq(this.freq)
+    switch (id) {
+      case 'carrier.detune': {
+        const n = this.carriers.length
+        if (n > 1) this.carriers.forEach((c, i) => link(c.detune, () => i / (n - 1) - 0.5))
+        break
+      }
+      case 'noise':
+        link((this.noiseGain ?? this.addNoise(t)).gain)
+        break
+      case 'mod.ratio':
+        link(this.modulator.frequency, cf)
+        // The deviation in Hz follows the ratio, to keep the index what the knob says.
+        link(this.indexGain.gain, () => this.engine.patch.mod.index * cf())
+        break
+      case 'mod.fine':
+        link(this.modulator.detune)
+        break
+      case 'mod.index':
+        link(this.idxLfo)
+        break
+      case 'op3.ratio':
+        if (!this.op3 || !this.op3Amt) break
+        link(this.op3.frequency, cf)
+        if (this.op3Lfo) link(this.op3Amt.gain, () => this.engine.patch.op3.index * cf())
+        break
+      case 'op3.fine':
+        if (this.op3) link(this.op3.detune)
+        break
+      case 'op3.index':
+        if (this.op3Lfo) link(this.op3Lfo)
+        break
+      case 'op3.level':
+        if (this.op3Amt && !this.op3Lfo) link(this.op3Amt.gain)
+        break
+      case 'filter.resonance':
+        link(this.filters[0].Q)
+        break
+      case 'filter.keyTrack':
+        for (const f of this.filters) link(f.detune, () => 1200 * Math.log2(this.freq / 261.63))
+        break
+    }
   }
 
   private carrierFreq(f: number) {
-    return f * Math.pow(2, this.p.carrier.octave)
+    return f * Math.pow(2, this.octave)
   }
 
   /** op3's index in Hz of deviation, or its level when it is a carrier. */
@@ -235,7 +381,7 @@ class Voice {
 
   /** (Re)starts the envelopes. */
   trigger(t: number, velocity: number, fresh: boolean) {
-    const p = this.engine.patch
+    const p = this.engine.notePatch(t)
     this.velocity = velocity
     this.released = false
     const peak = 1 - p.amp.velocity + p.amp.velocity * velocity
@@ -250,7 +396,7 @@ class Voice {
   release(t: number) {
     if (this.released) return
     this.released = true
-    const p = this.engine.patch
+    const p = this.engine.notePatch(t)
     envOff(this.vca.gain, t, p.amp.env, 0)
     envOff(this.modEnv.gain, t, p.mod.env, 1 - p.mod.envAmount)
     if (this.op3Env) envOff(this.op3Env.gain, t, p.op3.env, 1 - p.op3.envAmount)
@@ -280,6 +426,7 @@ class Voice {
     const p = this.engine.patch
     this.note = note
     this.freq = midiToFreq(note)
+    this.octave = this.engine.notePatch(t).carrier.octave
     const cf = this.carrierFreq(this.freq)
     const set = (param: AudioParam, v: number) => {
       hold(param, t)
@@ -296,6 +443,7 @@ class Voice {
       if (this.op3Lfo) set(this.op3Lfo.gain, cf * p.op3.ratio)
     }
     for (const f of this.filters) set(f.frequency, this.cutoffFor(this.freq))
+    for (const l of this.links) if (l.gain && l.scale) set(l.gain.gain, l.scale())
   }
 
   /** Applies continuous parameters of a changed patch to a sounding voice. */
@@ -322,13 +470,19 @@ class Voice {
       smooth(f.frequency, this.cutoffFor(this.freq), t)
       smooth(f.Q, filterQ(p.filter.type, i === 0 ? p.filter.resonance : 0), t)
     })
-    if (this.noiseGain) smooth(this.noiseGain.gain, p.noise * p.noise * 0.6, t)
+    if (this.noiseGain) smooth(this.noiseGain.gain, noiseLevel(p.noise), t)
+    for (const l of this.links) if (l.gain && l.scale) smooth(l.gain.gain, l.scale(), t)
+    this.wireTargets(t)
   }
 
   private dispose() {
     if (this.finished) return
     this.finished = true
     const e = this.engine
+    for (const l of this.links) {
+      l.bus.disconnect(l.to as AudioNode)
+      l.gain?.disconnect()
+    }
     for (const c of this.carriers) {
       e.pitchBus.disconnect(c.detune)
       c.disconnect()
@@ -382,6 +536,11 @@ export class SynthEngine {
   private ampMod: GainNode
   private panner: StereoPannerNode
   private lfos: LfoNodes[]
+  /** Settings LFOs are pointed at that move while a note sounds. */
+  liveTargets = new Set<ModTarget>()
+  private modChains = new Map<ModTarget, ModChain>()
+  /** Kept once made: sounding voices may still be connected to one. */
+  private settingBuses = new Map<ModTarget, GainNode>()
   private fxUnits = new Map<string, FxUnit>()
   private master: Tone.Gain
   private limiter: Tone.Limiter
@@ -422,7 +581,7 @@ export class SynthEngine {
       out.gain.value = 0
       osc.connect(out)
       osc.start()
-      return { osc, out, dest: null }
+      return { osc, out, to: null, phase: 0, at: ctx.currentTime, rate: 0 }
     })
 
     this.master = new Tone.Gain(1)
@@ -462,6 +621,7 @@ export class SynthEngine {
     // LFOs
     const ampDepth = [p.lfo1, p.lfo2].reduce((sum, l) => sum + (l.dest === 'amp' ? l.depth : 0), 0)
     smooth(this.ampMod.gain, 1 - Math.min(1, ampDepth) / 2, t)
+    this.syncModChains(p, t)
     ;[p.lfo1, p.lfo2].forEach((cfg, i) => this.applyLfo(this.lfos[i], cfg, t))
 
     this.syncEffects(p)
@@ -543,14 +703,114 @@ export class SynthEngine {
     return wave
   }
 
+  /** The bus carrying the LFOs' changes to one setting. */
+  settingBus(id: ModTarget): GainNode {
+    let bus = this.settingBuses.get(id)
+    if (!bus) {
+      bus = this.ctx.createGain()
+      this.settingBuses.set(id, bus)
+      // These aren't per voice, so they're connected here, once.
+      if (id === 'filter.cutoff') bus.connect(this.cutoffBus)
+      else if (id === 'amp.level') bus.connect(this.voiceBus.gain)
+      else if (id === 'master') Tone.connect(bus, this.master.gain)
+    }
+    return bus
+  }
+
+  private syncModChains(p: Patch, t: number) {
+    this.liveTargets = new Set()
+    const wanted = new Set<ModTarget>()
+    for (const l of [p.lfo1, p.lfo2]) {
+      if (l.dest !== 'knob' || !l.target || modTarget(l.target).perNote) continue
+      this.liveTargets.add(l.target)
+      if (l.depth > 0 && (p.op3.on || !l.target.startsWith('op3.'))) wanted.add(l.target)
+    }
+    // The resonance curve depends on the filter type. A shaper's curve can only be set once, so that takes a new chain.
+    const keyOf = (id: ModTarget) => (id === 'filter.resonance' ? p.filter.type : '')
+    for (const [id, c] of this.modChains) {
+      if (wanted.has(id) && c.key === keyOf(id)) continue
+      this.removeModChain(id, c)
+    }
+    for (const id of wanted) {
+      const range = modTarget(id)
+      const at = toPos(readTarget(p, id), range)
+      const pos = 2 * at - 1
+      // From the position, not the value itself: a ratio between two steps must not jump to one of them.
+      const base = -paramValue(id, valueAt(at, range), p)
+      const c = this.modChains.get(id)
+      if (c) {
+        smooth(c.pos.offset, pos, t)
+        smooth(c.base.offset, base, t)
+      } else {
+        this.modChains.set(id, this.makeModChain(id, keyOf(id), pos, base, p))
+      }
+    }
+  }
+
+  private makeModChain(id: ModTarget, key: string, posValue: number, baseValue: number, p: Patch): ModChain {
+    const range = modTarget(id)
+    const curve = new Float32Array(CURVE_POINTS)
+    for (let i = 0; i < CURVE_POINTS; i++) curve[i] = paramValue(id, valueAt(i / (CURVE_POINTS - 1), range), p)
+    const shaper = this.ctx.createWaveShaper()
+    shaper.curve = curve
+    const pos = this.ctx.createConstantSource()
+    pos.offset.value = posValue
+    const base = this.ctx.createConstantSource()
+    base.offset.value = baseValue
+    const bus = this.settingBus(id)
+    pos.connect(shaper).connect(bus)
+    base.connect(bus)
+    // Together: one without the other would be a jump.
+    const t = this.ctx.currentTime
+    pos.start(t)
+    base.start(t)
+    return { key, shaper, pos, base }
+  }
+
+  private removeModChain(id: ModTarget, c: ModChain) {
+    this.modChains.delete(id)
+    for (const n of [c.pos, c.base]) {
+      n.stop()
+      n.disconnect()
+    }
+    c.shaper.disconnect()
+  }
+
+  /**
+   * The patch as a note starting (or ending) at `t` should read it: settings
+   * only used at that moment take the value an LFO pointed at them has then.
+   */
+  notePatch(t: number): Patch {
+    const p = this.patch
+    const moves = new Map<ModTarget, number>()
+    ;[p.lfo1, p.lfo2].forEach((cfg, i) => {
+      if (cfg.dest !== 'knob' || !cfg.target || cfg.depth === 0 || !modTarget(cfg.target).perNote) return
+      const l = this.lfos[i]
+      const cycles = l.phase + l.rate * (t - l.at)
+      const move = (cfg.depth / 2) * waveAt(cfg, cycles - Math.floor(cycles))
+      moves.set(cfg.target, (moves.get(cfg.target) ?? 0) + move)
+    })
+    let out = p
+    for (const [id, move] of moves) {
+      const range = modTarget(id)
+      out = withTarget(out, id, fromPos(toPos(readTarget(p, id), range) + move, range))
+    }
+    return out
+  }
+
   private applyLfo(l: LfoNodes, cfg: Lfo, t: number) {
     this.applyWave(l.osc, cfg.wave, cfg.shape)
     smooth(l.osc.frequency, cfg.rate, t, 0.03)
-    const dest = cfg.depth > 0 && cfg.dest !== 'off' ? cfg.dest : null
-    if (dest !== l.dest) {
+    if (l.rate !== cfg.rate) {
+      l.phase = (l.phase + l.rate * (t - l.at)) % 1
+      l.at = t
+      l.rate = cfg.rate
+    }
+    const to = cfg.depth > 0 ? this.lfoTarget(cfg) : null
+    if (to !== l.to) {
       l.out.disconnect()
-      if (dest) l.out.connect(this.lfoTarget(dest) as AudioNode)
-      l.dest = dest
+      if (to) l.out.connect(to as AudioNode)
+      l.to = to
     }
     const d = cfg.depth
     const scale: Record<Lfo['dest'], number> = {
@@ -560,12 +820,17 @@ export class SynthEngine {
       index: d * 10, // FM index
       amp: d / 2,
       pan: d,
+      knob: d, // the shaper's input spans 2, so full depth is half the knob's travel each way
     }
-    smooth(l.out.gain, dest ? scale[dest] : 0, t, 0.02)
+    smooth(l.out.gain, to ? scale[cfg.dest] : 0, t, 0.02)
   }
 
-  private lfoTarget(dest: Exclude<Lfo['dest'], 'off'>): AudioNode | AudioParam {
-    switch (dest) {
+  private lfoTarget(cfg: Lfo): AudioNode | AudioParam | null {
+    switch (cfg.dest) {
+      case 'off':
+        return null
+      case 'knob':
+        return (cfg.target && this.modChains.get(cfg.target)?.shaper) ?? null
       case 'pitch':
         return this.pitchBus
       case 'cutoff':
@@ -594,7 +859,7 @@ export class SynthEngine {
     } else {
       const v = this.monoVoice
       if (v && !v.released && !v.finished) {
-        v.glideTo(note, t, p.voice.glide)
+        v.glideTo(note, t, this.notePatch(t).voice.glide)
         if (p.voice.mode === 'mono') v.trigger(t, velocity, false)
       } else {
         // Glide only between overlapping notes: a note after a gap starts on
@@ -623,7 +888,7 @@ export class SynthEngine {
     if (!v || v.released || v.note !== note) return
     const back = this.held[this.held.length - 1]
     if (back) {
-      v.glideTo(back.note, t, p.voice.glide)
+      v.glideTo(back.note, t, this.notePatch(t).voice.glide)
       if (p.voice.mode === 'mono') v.trigger(t, back.velocity, false)
     } else if (this.sustain) {
       this.sustained.add(note)
@@ -690,6 +955,8 @@ export class SynthEngine {
       l.osc.disconnect()
       l.out.disconnect()
     }
+    for (const [id, c] of this.modChains) this.removeModChain(id, c)
+    for (const b of this.settingBuses.values()) b.disconnect()
     this.voiceBus.disconnect()
     this.ampMod.disconnect()
     this.panner.disconnect()

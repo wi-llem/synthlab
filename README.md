@@ -7,7 +7,7 @@ A mobile-first FM synthesizer you design yourself, in the browser. Pick waveform
 - **FM voice**: carrier (sine/triangle/square/saw, octave, up to 4 detuned unison voices, noise) modulated by a second oscillator with its own waveform, frequency ratio (×0.25 to ×16, plus fine tune), modulation index and modulation envelope.
 - **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB/oct, resonance, key tracking and a bipolar envelope.
 - **Amp**: ADSR envelope, velocity sensitivity, and poly, mono or legato voice modes with glide.
-- **2 LFOs**: four waveforms, each routable to pitch (vibrato), filter cutoff, FM index, amplitude (tremolo) or pan.
+- **2 LFOs**: four waveforms, each routable to pitch (vibrato), filter cutoff, FM index, amplitude (tremolo), pan, or any knob on the FM, Filter and Amp panels: choose **Knob**, then tap the one to move. Settings that only matter when a note starts (envelopes, glide, octave…) take the LFO's value at that moment.
 - **Effects**: drive, chorus, phaser, delay (mono or ping-pong) and reverb.
 - **20 factory presets** in five groups: keys, bells & mallets, bass, leads, pads & FX.
 - **Your patches**: save them in the browser (`localStorage`); **Share** copies a link that carries the whole patch in its URL hash.
@@ -35,6 +35,7 @@ The app is static: serve `dist/` from any web server. Pushes to `main` deploy it
 | Path | Role |
 |------|------|
 | `src/synth/patch.ts` | The `Patch` type (everything a sound is), defaults, and `normalizePatch`, which makes any saved or shared patch valid. |
+| `src/synth/modTargets.ts` | The knobs an LFO can move, with their ranges. |
 | `src/synth/engine.ts` | The audio engine. |
 | `src/synth/presets.ts` | Factory presets. |
 | `src/synth/offline.ts` | Renders a patch faster than real time (`Tone.Offline`), for tests and previews. |
@@ -51,6 +52,6 @@ modulator ─► mod envelope ─► index (Hz of deviation) ─► carrier.freq
 carriers + noise ─► filter (1–2 biquads) ─► amp envelope ─► voice bus
 ```
 
-The filter envelope and cutoff LFO drive the biquads' `detune` (in cents), so their sweeps are exponential. The two LFOs are shared by all voices: each feeds a bus (pitch, cutoff or FM index) that every voice connects to its parameters, or modulates the global tremolo gain or panner directly. After the voices, [Tone.js](https://tonejs.github.io/) runs the effects (drive → chorus → phaser → delay → reverb), then a master gain and a limiter. Only effects that are on are in the signal path: one left in with its mix at 0 still costs its full processing, which on a phone is enough to make the audio crackle.
+The filter envelope and cutoff LFO drive the biquads' `detune` (in cents), so their sweeps are exponential. The two LFOs are shared by all voices: each feeds a bus (pitch, cutoff or FM index) that every voice connects to its parameters, or modulates the global tremolo gain or panner directly. An LFO pointed at a knob goes through a `WaveShaper` holding that knob's scale, so it moves the way turning the knob would and stops at its ends. After the voices, [Tone.js](https://tonejs.github.io/) runs the effects (drive → chorus → phaser → delay → reverb), then a master gain and a limiter. Only effects that are on are in the signal path: one left in with its mix at 0 still costs its full processing, which on a phone is enough to make the audio crackle.
 
 The audio graph is created on the first tap or key press, since browsers only start audio after a user gesture. On iOS the page asks for the `playback` audio session, so it plays even with the silent switch on (Safari 17+).

@@ -5,7 +5,6 @@ import {
   FX_TYPES,
   MAX_FX,
   newFx,
-  RATIOS,
   type Algorithm,
   type FilterType,
   type Fx,
@@ -16,10 +15,12 @@ import {
   type Patch,
   type VoiceMode,
 } from '../synth/patch'
+import { knobFor, modTarget } from '../synth/modTargets'
 import { Card, EnvelopeEditor, Knobs, Segmented, Toggle, WavePicker } from './controls'
 import { EXPLAINERS, FX_EXPLAINERS, FX_ORDER_TIP, op3Explainer, type Explainer } from './explainers'
 import { fmt } from './format'
 import { Knob } from './Knob'
+import { useLfoPick, type LfoKey } from './lfoPick'
 import { Sheet } from './PresetBar'
 
 export type Edit = (change: (draft: Patch) => void) => void
@@ -40,23 +41,23 @@ export function OscSection({ patch: p, edit }: Props) {
       <Card title="Carrier" className="accent-osc" info={EXPLAINERS.carrier}>
         <WavePicker label="Carrier waveform" osc={p.carrier} set={(c) => edit((d) => c(d.carrier))} />
         <Knobs>
-          <Knob label="Octave" value={p.carrier.octave} min={-2} max={2} step={1} format={fmt.signedInt} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.octave = v))} />
-          <Knob label="Unison" value={p.carrier.unison} min={1} max={4} step={1} format={fmt.int} defaultValue={1} onChange={(v) => edit((d) => void (d.carrier.unison = v))} />
-          <Knob label="Spread" value={p.carrier.detune} min={0} max={50} format={fmt.cents} defaultValue={D.carrier.detune} disabled={p.carrier.unison === 1} onChange={(v) => edit((d) => void (d.carrier.detune = v))} />
-          <Knob label="Noise" value={p.noise} min={0} max={1} format={fmt.pct} defaultValue={0} onChange={(v) => edit((d) => void (d.noise = v))} />
+          <Knob label="Octave" value={p.carrier.octave} {...knobFor('carrier.octave')} format={fmt.signedInt} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.octave = v))} />
+          <Knob label="Unison" value={p.carrier.unison} {...knobFor('carrier.unison')} format={fmt.int} defaultValue={1} onChange={(v) => edit((d) => void (d.carrier.unison = v))} />
+          <Knob label="Spread" value={p.carrier.detune} {...knobFor('carrier.detune')} format={fmt.cents} defaultValue={D.carrier.detune} disabled={p.carrier.unison === 1} onChange={(v) => edit((d) => void (d.carrier.detune = v))} />
+          <Knob label="Noise" value={p.noise} {...knobFor('noise')} format={fmt.pct} defaultValue={0} onChange={(v) => edit((d) => void (d.noise = v))} />
         </Knobs>
       </Card>
       <Card title="Modulator" className="accent-osc" info={EXPLAINERS.modulator}>
         <WavePicker label="Modulator waveform" osc={p.mod} set={(c) => edit((d) => c(d.mod))} />
         <Knobs>
-          <Knob label="Ratio" value={p.mod.ratio} min={0.25} max={16} steps={RATIOS} format={fmt.ratio} defaultValue={1} onChange={(v) => edit((d) => void (d.mod.ratio = v))} />
-          <Knob label="Fine" value={p.mod.fine} min={-100} max={100} step={1} bipolar format={fmt.cents} defaultValue={0} onChange={(v) => edit((d) => void (d.mod.fine = v))} />
-          <Knob label="Index" value={p.mod.index} min={0} max={20} curve="pow" format={fmt.num} defaultValue={D.mod.index} onChange={(v) => edit((d) => void (d.mod.index = v))} />
-          <Knob label="Env amt" value={p.mod.envAmount} min={0} max={1} format={fmt.pct} defaultValue={D.mod.envAmount} onChange={(v) => edit((d) => void (d.mod.envAmount = v))} />
+          <Knob label="Ratio" value={p.mod.ratio} {...knobFor('mod.ratio')} format={fmt.ratio} defaultValue={1} onChange={(v) => edit((d) => void (d.mod.ratio = v))} />
+          <Knob label="Fine" value={p.mod.fine} {...knobFor('mod.fine')} bipolar format={fmt.cents} defaultValue={0} onChange={(v) => edit((d) => void (d.mod.fine = v))} />
+          <Knob label="Index" value={p.mod.index} {...knobFor('mod.index')} format={fmt.num} defaultValue={D.mod.index} onChange={(v) => edit((d) => void (d.mod.index = v))} />
+          <Knob label="Env amt" value={p.mod.envAmount} {...knobFor('mod.envAmount')} format={fmt.pct} defaultValue={D.mod.envAmount} onChange={(v) => edit((d) => void (d.mod.envAmount = v))} />
         </Knobs>
       </Card>
       <Card title="Modulation envelope" className="accent-osc" info={EXPLAINERS.modEnvelope}>
-        <EnvelopeEditor env={p.mod.env} defaults={D.mod.env} onChange={(e) => edit((d) => void (d.mod.env = e))} />
+        <EnvelopeEditor path="mod.env" env={p.mod.env} defaults={D.mod.env} onChange={(e) => edit((d) => void (d.mod.env = e))} />
       </Card>
       <Operator3 patch={p} edit={edit} />
     </>
@@ -72,19 +73,19 @@ function Operator3({ patch: p, edit }: Props) {
         <Segmented label="Algorithm" options={ALGORITHM_OPTIONS} value={o.algorithm} onChange={(a) => edit((d) => void (d.op3.algorithm = a))} small />
         <WavePicker label="Operator 3 waveform" osc={o} set={(c) => edit((d) => c(d.op3))} />
         <Knobs>
-          <Knob label="Ratio" value={o.ratio} min={0.25} max={16} steps={RATIOS} format={fmt.ratio} defaultValue={D.op3.ratio} onChange={(v) => edit((d) => void (d.op3.ratio = v))} />
-          <Knob label="Fine" value={o.fine} min={-100} max={100} step={1} bipolar format={fmt.cents} defaultValue={0} onChange={(v) => edit((d) => void (d.op3.fine = v))} />
+          <Knob label="Ratio" value={o.ratio} {...knobFor('op3.ratio')} format={fmt.ratio} defaultValue={D.op3.ratio} onChange={(v) => edit((d) => void (d.op3.ratio = v))} />
+          <Knob label="Fine" value={o.fine} {...knobFor('op3.fine')} bipolar format={fmt.cents} defaultValue={0} onChange={(v) => edit((d) => void (d.op3.fine = v))} />
           {/* Separate knobs rather than one relabelled knob, so each keeps its own MIDI learn ID. */}
           {o.algorithm === 'dual' ? (
-            <Knob label="Level" value={o.level} min={0} max={1} format={fmt.pct} defaultValue={D.op3.level} onChange={(v) => edit((d) => void (d.op3.level = v))} />
+            <Knob label="Level" value={o.level} {...knobFor('op3.level')} format={fmt.pct} defaultValue={D.op3.level} onChange={(v) => edit((d) => void (d.op3.level = v))} />
           ) : (
-            <Knob label="Index" value={o.index} min={0} max={20} curve="pow" format={fmt.num} defaultValue={D.op3.index} onChange={(v) => edit((d) => void (d.op3.index = v))} />
+            <Knob label="Index" value={o.index} {...knobFor('op3.index')} format={fmt.num} defaultValue={D.op3.index} onChange={(v) => edit((d) => void (d.op3.index = v))} />
           )}
-          <Knob label="Env amt" value={o.envAmount} min={0} max={1} format={fmt.pct} defaultValue={D.op3.envAmount} onChange={(v) => edit((d) => void (d.op3.envAmount = v))} />
+          <Knob label="Env amt" value={o.envAmount} {...knobFor('op3.envAmount')} format={fmt.pct} defaultValue={D.op3.envAmount} onChange={(v) => edit((d) => void (d.op3.envAmount = v))} />
         </Knobs>
       </Card>
       <Card title="Operator 3 envelope" className={`accent-osc${off}`} info={EXPLAINERS.op3Envelope}>
-        <EnvelopeEditor env={o.env} defaults={D.op3.env} onChange={(e) => edit((d) => void (d.op3.env = e))} />
+        <EnvelopeEditor path="op3.env" env={o.env} defaults={D.op3.env} onChange={(e) => edit((d) => void (d.op3.env = e))} />
       </Card>
     </>
   )
@@ -115,14 +116,14 @@ export function FilterSection({ patch: p, edit }: Props) {
           />
         </div>
         <Knobs>
-          <Knob label="Cutoff" value={p.filter.cutoff} min={20} max={18000} curve="log" format={fmt.hz} defaultValue={D.filter.cutoff} onChange={(v) => edit((d) => void (d.filter.cutoff = v))} />
-          <Knob label="Reso" value={p.filter.resonance} min={0} max={1} format={fmt.pct} defaultValue={D.filter.resonance} onChange={(v) => edit((d) => void (d.filter.resonance = v))} />
-          <Knob label="Env amt" value={p.filter.envAmount} min={-5} max={5} step={0.1} bipolar format={fmt.oct} defaultValue={0} onChange={(v) => edit((d) => void (d.filter.envAmount = v))} />
-          <Knob label="Key track" value={p.filter.keyTrack} min={0} max={1} format={fmt.pct} defaultValue={D.filter.keyTrack} onChange={(v) => edit((d) => void (d.filter.keyTrack = v))} />
+          <Knob label="Cutoff" value={p.filter.cutoff} {...knobFor('filter.cutoff')} format={fmt.hz} defaultValue={D.filter.cutoff} onChange={(v) => edit((d) => void (d.filter.cutoff = v))} />
+          <Knob label="Reso" value={p.filter.resonance} {...knobFor('filter.resonance')} format={fmt.pct} defaultValue={D.filter.resonance} onChange={(v) => edit((d) => void (d.filter.resonance = v))} />
+          <Knob label="Env amt" value={p.filter.envAmount} {...knobFor('filter.envAmount')} bipolar format={fmt.oct} defaultValue={0} onChange={(v) => edit((d) => void (d.filter.envAmount = v))} />
+          <Knob label="Key track" value={p.filter.keyTrack} {...knobFor('filter.keyTrack')} format={fmt.pct} defaultValue={D.filter.keyTrack} onChange={(v) => edit((d) => void (d.filter.keyTrack = v))} />
         </Knobs>
       </Card>
       <Card title="Filter envelope" className="accent-filter" info={EXPLAINERS.filterEnvelope}>
-        <EnvelopeEditor env={p.filter.env} defaults={D.filter.env} onChange={(e) => edit((d) => void (d.filter.env = e))} />
+        <EnvelopeEditor path="filter.env" env={p.filter.env} defaults={D.filter.env} onChange={(e) => edit((d) => void (d.filter.env = e))} />
       </Card>
     </>
   )
@@ -138,15 +139,15 @@ export function AmpSection({ patch: p, edit }: Props) {
   return (
     <>
       <Card title="Amp envelope" className="accent-amp" info={EXPLAINERS.ampEnvelope}>
-        <EnvelopeEditor env={p.amp.env} defaults={D.amp.env} onChange={(e) => edit((d) => void (d.amp.env = e))} />
+        <EnvelopeEditor path="amp.env" env={p.amp.env} defaults={D.amp.env} onChange={(e) => edit((d) => void (d.amp.env = e))} />
       </Card>
       <Card title="Voice" className="accent-amp" info={EXPLAINERS.voice}>
         <Segmented label="Voice mode" options={MODE_OPTIONS} value={p.voice.mode} onChange={(m) => edit((d) => void (d.voice.mode = m))} />
         <Knobs>
-          <Knob label="Glide" value={p.voice.glide} min={0} max={1} curve="pow" format={fmt.time} defaultValue={D.voice.glide} disabled={p.voice.mode === 'poly'} onChange={(v) => edit((d) => void (d.voice.glide = v))} />
-          <Knob label="Velocity" value={p.amp.velocity} min={0} max={1} format={fmt.pct} defaultValue={D.amp.velocity} onChange={(v) => edit((d) => void (d.amp.velocity = v))} />
-          <Knob label="Level" value={p.amp.level} min={0} max={1} format={fmt.pct} defaultValue={D.amp.level} onChange={(v) => edit((d) => void (d.amp.level = v))} />
-          <Knob label="Master" value={p.master} min={0} max={1} format={fmt.pct} defaultValue={D.master} onChange={(v) => edit((d) => void (d.master = v))} />
+          <Knob label="Glide" value={p.voice.glide} {...knobFor('voice.glide')} format={fmt.time} defaultValue={D.voice.glide} disabled={p.voice.mode === 'poly'} onChange={(v) => edit((d) => void (d.voice.glide = v))} />
+          <Knob label="Velocity" value={p.amp.velocity} {...knobFor('amp.velocity')} format={fmt.pct} defaultValue={D.amp.velocity} onChange={(v) => edit((d) => void (d.amp.velocity = v))} />
+          <Knob label="Level" value={p.amp.level} {...knobFor('amp.level')} format={fmt.pct} defaultValue={D.amp.level} onChange={(v) => edit((d) => void (d.amp.level = v))} />
+          <Knob label="Master" value={p.master} {...knobFor('master')} format={fmt.pct} defaultValue={D.master} onChange={(v) => edit((d) => void (d.master = v))} />
         </Knobs>
       </Card>
     </>
@@ -160,12 +161,31 @@ const DEST_OPTIONS: { value: LfoDest; label: string; title: string }[] = [
   { value: 'index', label: 'FM', title: 'FM index (timbre)' },
   { value: 'amp', label: 'Amp', title: 'Tremolo' },
   { value: 'pan', label: 'Pan', title: 'Auto-pan' },
+  { value: 'knob', label: 'Knob', title: 'Any knob on the FM, Filter and Amp panels' },
 ]
 
-function LfoCard({ title, lfo, set }: { title: string; lfo: Lfo; set: (change: (l: Lfo) => void) => void }) {
+function LfoCard({ id, title, lfo, set }: { id: LfoKey; title: string; lfo: Lfo; set: (change: (l: Lfo) => void) => void }) {
+  const pick = useLfoPick()
+  const chooseDest = (v: LfoDest) => {
+    // Without a knob to move there is nothing to switch to until one is picked.
+    if (v === 'knob' && !lfo.target) pick?.start(id)
+    else set((l) => void (l.dest = v))
+  }
+  const target = lfo.dest === 'knob' && lfo.target ? modTarget(lfo.target) : null
   return (
     <Card title={title} className="accent-lfo" info={EXPLAINERS.lfo}>
-      <Segmented label={`${title} destination`} options={DEST_OPTIONS} value={lfo.dest} onChange={(v) => set((l) => void (l.dest = v))} small />
+      <Segmented label={`${title} destination`} options={DEST_OPTIONS} value={lfo.dest} onChange={chooseDest} small />
+      {target && (
+        <div className="lfo-target">
+          <span>
+            Moves <b>{target.name}</b>
+            {target.perNote && <small>Set once per note</small>}
+          </span>
+          <button type="button" onClick={() => pick?.start(id)}>
+            Change
+          </button>
+        </div>
+      )}
       <WavePicker label={`${title} waveform`} osc={lfo} set={set} />
       <Knobs>
         <Knob label="Rate" value={lfo.rate} min={0.05} max={30} curve="log" format={fmt.hz} defaultValue={5} onChange={(v) => set((l) => void (l.rate = v))} />
@@ -178,8 +198,8 @@ function LfoCard({ title, lfo, set }: { title: string; lfo: Lfo; set: (change: (
 export function LfoSection({ patch: p, edit }: Props) {
   return (
     <>
-      <LfoCard title="LFO 1" lfo={p.lfo1} set={(c) => edit((d) => c(d.lfo1))} />
-      <LfoCard title="LFO 2" lfo={p.lfo2} set={(c) => edit((d) => c(d.lfo2))} />
+      <LfoCard id="lfo1" title="LFO 1" lfo={p.lfo1} set={(c) => edit((d) => c(d.lfo1))} />
+      <LfoCard id="lfo2" title="LFO 2" lfo={p.lfo2} set={(c) => edit((d) => c(d.lfo2))} />
     </>
   )
 }

@@ -1,6 +1,7 @@
 // A patch is the complete, serializable description of a synthesizer.
 // Everything the engine plays and the UI edits lives here.
 
+import { isModTarget, type ModTarget } from './modTargets'
 import { normalizeShape, SINE_SHAPE, type Harmonics } from './waveshape'
 
 // 'custom' plays the oscillator's own drawn or edited `shape`.
@@ -11,7 +12,7 @@ export type StandardWave = Exclude<Wave, 'custom'>
 export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const
 export type FilterType = (typeof FILTER_TYPES)[number]
 
-export const LFO_DESTS = ['off', 'pitch', 'cutoff', 'index', 'amp', 'pan'] as const
+export const LFO_DESTS = ['off', 'pitch', 'cutoff', 'index', 'amp', 'pan', 'knob'] as const
 export type LfoDest = (typeof LFO_DESTS)[number]
 
 // How operator 3 is wired in:
@@ -66,6 +67,7 @@ export interface Lfo {
   rate: number // Hz
   depth: number // 0..1
   dest: LfoDest
+  target: ModTarget | null // the knob it moves when dest is 'knob'
 }
 
 export interface Patch {
@@ -163,15 +165,11 @@ export const DEFAULT_PATCH: Patch = {
     env: { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.4 },
   },
   voice: { mode: 'poly', glide: 0.08 },
-  lfo1: { wave: 'sine', shape: SINE_SHAPE, rate: 5, depth: 0, dest: 'pitch' },
-  lfo2: { wave: 'triangle', shape: SINE_SHAPE, rate: 0.5, depth: 0, dest: 'cutoff' },
+  lfo1: { wave: 'sine', shape: SINE_SHAPE, rate: 5, depth: 0, dest: 'pitch', target: null },
+  lfo2: { wave: 'triangle', shape: SINE_SHAPE, rate: 0.5, depth: 0, dest: 'cutoff', target: null },
   fx: [{ id: 'reverb1', type: 'reverb', on: true, ...FX_DEFAULTS.reverb }],
   master: 0.8,
 }
-
-export const RATIOS = [
-  0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16,
-]
 
 const clamp = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
@@ -197,12 +195,15 @@ function envelope(v: unknown, d: Envelope): Envelope {
 
 function lfo(v: unknown, d: Lfo): Lfo {
   const l = obj(v)
+  const target = isModTarget(l?.target) ? l.target : null
+  const dest = oneOf(l?.dest, LFO_DESTS, d.dest)
   return {
     wave: oneOf(l?.wave, WAVES, d.wave),
     shape: normalizeShape(l?.shape),
     rate: clamp(l?.rate, 0.05, 30, d.rate),
     depth: clamp(l?.depth, 0, 1, d.depth),
-    dest: oneOf(l?.dest, LFO_DESTS, d.dest),
+    dest: dest === 'knob' && !target ? 'off' : dest,
+    target,
   }
 }
 

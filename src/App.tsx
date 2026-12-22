@@ -8,12 +8,14 @@ import { SequencerPanel } from './components/Sequencer'
 import { Settings } from './components/Settings'
 import { AmpSection, FilterSection, FxSection, LfoSection, OscSection } from './components/Sections'
 import { Segmented } from './components/controls'
+import { LfoPickProvider, type LfoKey, type LfoPick } from './components/lfoPick'
 import { HeldNotes } from './heldNotes'
 import { useMidi } from './midi'
 import { knobName, MidiLearnProvider, useMidiLearn } from './midiLearn'
 import { usePatchHistory } from './patchHistory'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
 import { SynthEngine } from './synth/engine'
+import { modTarget, type ModTarget } from './synth/modTargets'
 import { DEFAULT_PATCH, patchesEqual, type Patch } from './synth/patch'
 import { FACTORY_PRESETS, PRESET_GROUPS } from './synth/presets'
 
@@ -249,6 +251,40 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [learning, setLearning])
 
+  const [picking, setPicking] = useState<LfoKey | null>(null)
+  // Both modes take over tapping a knob: only one can be on.
+  const toggleLearning = (on: boolean) => {
+    if (on) setPicking(null)
+    setLearning(on)
+  }
+  const lfoPick: LfoPick = {
+    picking,
+    current: picking && patch[picking].target,
+    start: (lfo) => {
+      setLearning(false)
+      setPicking(lfo)
+    },
+    pick: (target: ModTarget) => {
+      if (!picking) return
+      edit((d) => {
+        const l = d[picking]
+        l.dest = 'knob'
+        l.target = target
+        // At depth 0 picking a knob would seem to do nothing.
+        if (l.depth === 0) l.depth = 0.25
+      })
+      setToast(`${picking === 'lfo1' ? 'LFO 1' : 'LFO 2'} → ${modTarget(target).name}`)
+      setPicking(null)
+      selectTab('lfo')
+    },
+  }
+  useEffect(() => {
+    if (!picking) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [picking])
+
   const midi = useMidi({
     controlChange,
     noteOn,
@@ -274,6 +310,7 @@ export default function App() {
 
   return (
     <MidiLearnProvider value={learn}>
+    <LfoPickProvider value={lfoPick}>
     <div className={`app${learning ? ' learning' : ''}`}>
       <header className="top">
         <div className="brand" aria-label="SynthLab">
@@ -288,7 +325,7 @@ export default function App() {
           <button
             type="button"
             className={`icon-btn panic learn-btn${learning ? ' on' : ''}`}
-            onClick={() => setLearning(!learning)}
+            onClick={() => toggleLearning(!learning)}
             aria-pressed={learning}
             title="MIDI learn: assign controls on your MIDI device to knobs"
           >
@@ -365,6 +402,14 @@ export default function App() {
           </button>
         </div>
       )}
+      {picking && (
+        <div className="learn-bar pick-bar" role="status">
+          <span>Tap a knob for {picking === 'lfo1' ? 'LFO 1' : 'LFO 2'} to move</span>
+          <button type="button" onClick={() => setPicking(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
       {settingsOpen && (
         <Settings
           onClose={() => setSettingsOpen(false)}
@@ -372,7 +417,7 @@ export default function App() {
           learn={learn}
           onStartLearn={() => {
             setSettingsOpen(false)
-            setLearning(true)
+            toggleLearning(true)
           }}
         />
       )}
@@ -382,6 +427,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </LfoPickProvider>
     </MidiLearnProvider>
   )
 }

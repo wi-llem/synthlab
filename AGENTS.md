@@ -27,6 +27,8 @@ src/
 ├── sequencer.ts          Step sequence model (4/4, 1/16 grid), its storage, and the lookahead player
 ├── synth/
 │   ├── patch.ts          Patch type, DEFAULT_PATCH, normalizePatch (validates saved/shared patches)
+│   ├── modTargets.ts     The knobs an LFO can be pointed at: patch path, name, range, live or per note
+│   ├── scale.ts          Knob position ↔ value (lin/log/pow/steps), shared by Knob and the engine
 │   ├── engine.ts         SynthEngine: voices from raw Web Audio nodes, LFOs, FX chain, sustain/bend/vibrato
 │   ├── effects.ts        One unit of audio nodes per effect in the patch's effects list
 │   ├── lofi.ts           The Crusher (AudioWorklet) and Tape effects
@@ -38,6 +40,7 @@ src/
 │   ├── controls.tsx      Shared controls: Card (with its info button), Segmented, Toggle, WavePicker, EnvelopeEditor
 │   ├── explainers.ts     The text behind each card's info button: a summary and one entry per control
 │   ├── Knob.tsx          Knob control (drag, wheel, arrow keys, double-tap to reset)
+│   ├── lfoPick.ts        Context for picking the knob an LFO moves
 │   ├── WaveEditor.tsx    Custom waveform editor: draw a cycle or drag harmonic bars
 │   ├── Keyboard.tsx      Multitouch on-screen keyboard and computer-keyboard input
 │   ├── PresetBar.tsx     Preset browser, save, share, and the Sheet modal used elsewhere
@@ -53,6 +56,7 @@ public/                   Static assets (favicon)
 ## Where to make common changes
 
 - **A new sound parameter:** add it to `Patch` and the defaults in `synth/patch.ts` and make sure `normalizePatch` handles it. Apply it in `synth/engine.ts`, either per voice in `Voice` or globally in `applyGlobals`, then add a control in `components/Sections.tsx`.
+- **A new knob on the FM, Filter or Amp panels:** add it to `synth/modTargets.ts` and spread `knobFor('…')` on the `Knob`, so an LFO can move it. Unless it's `perNote`, also connect its bus in `engine.ts` (`wireTarget` per voice, `settingBus` if global), and add it to `paramValue` if the audio parameter isn't in the knob's units.
 - **A new preset:** `synth/presets.ts`.
 - **A new MIDI message or controller:** the `onMessage` switch in `midi.ts`, plus a handler in `MidiHandlers`. `App.tsx` wires those handlers to the engine.
 - **A new card, knob or option:** update its explainer in `components/explainers.ts` so the card's info sheet still describes every control.

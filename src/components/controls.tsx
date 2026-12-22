@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { WAVES, type Envelope, type Wave } from '../synth/patch'
+import { knobFor, type EnvPath } from '../synth/modTargets'
 import { SINE_SHAPE, standardShape, type Harmonics } from '../synth/waveshape'
 import { WaveEditor } from './WaveEditor'
 import type { Explainer } from './explainers'
@@ -194,16 +195,16 @@ function EnvelopeGraph({ env }: { env: Envelope }) {
   )
 }
 
-export function EnvelopeEditor({ env, onChange, defaults }: { env: Envelope; onChange: (e: Envelope) => void; defaults: Envelope }) {
+export function EnvelopeEditor({ path, env, onChange, defaults }: { path: EnvPath; env: Envelope; onChange: (e: Envelope) => void; defaults: Envelope }) {
   const set = (k: keyof Envelope) => (v: number) => onChange({ ...env, [k]: v })
   return (
     <div className="envelope">
       <EnvelopeGraph env={env} />
       <Knobs>
-        <Knob label="Attack" value={env.attack} min={0} max={5} curve="pow" format={fmt.time} onChange={set('attack')} defaultValue={defaults.attack} />
-        <Knob label="Decay" value={env.decay} min={0} max={8} curve="pow" format={fmt.time} onChange={set('decay')} defaultValue={defaults.decay} />
-        <Knob label="Sustain" value={env.sustain} min={0} max={1} format={fmt.pct} onChange={set('sustain')} defaultValue={defaults.sustain} />
-        <Knob label="Release" value={env.release} min={0} max={10} curve="pow" format={fmt.time} onChange={set('release')} defaultValue={defaults.release} />
+        <Knob label="Attack" value={env.attack} {...knobFor(`${path}.attack`)} format={fmt.time} onChange={set('attack')} defaultValue={defaults.attack} />
+        <Knob label="Decay" value={env.decay} {...knobFor(`${path}.decay`)} format={fmt.time} onChange={set('decay')} defaultValue={defaults.decay} />
+        <Knob label="Sustain" value={env.sustain} {...knobFor(`${path}.sustain`)} format={fmt.pct} onChange={set('sustain')} defaultValue={defaults.sustain} />
+        <Knob label="Release" value={env.release} {...knobFor(`${path}.release`)} format={fmt.time} onChange={set('release')} defaultValue={defaults.release} />
       </Knobs>
     </div>
   )

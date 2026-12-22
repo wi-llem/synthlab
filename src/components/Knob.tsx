@@ -1,49 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useKnobScope, useMidiLearnContext } from '../midiLearn'
+import { modTarget, type ModTarget } from '../synth/modTargets'
+import { fromPos, toPos, type Range } from '../synth/scale'
+import { useLfoPick } from './lfoPick'
 
-export type Curve = 'lin' | 'log' | 'pow'
-
-export interface KnobProps {
+export interface KnobProps extends Range {
   label: string
   value: number
-  min: number
-  max: number
   onChange: (v: number) => void
-  /** lin: even; log: frequencies/rates (min > 0); pow: times (fine control near min). */
-  curve?: Curve
-  /** Discrete values to snap to (overrides min/max/curve for positioning). */
-  steps?: number[]
-  /** Rounding step for continuous values. */
-  step?: number
   defaultValue?: number
   format?: (v: number) => string
   /** Draws the value arc from the middle (for ± values). */
   bipolar?: boolean
   disabled?: boolean
-}
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
-
-function toPos(v: number, { min, max, curve = 'lin', steps }: KnobProps): number {
-  if (steps) {
-    let best = 0
-    steps.forEach((s, i) => Math.abs(s - v) < Math.abs(steps[best] - v) && (best = i))
-    return best / (steps.length - 1)
-  }
-  if (curve === 'log') return clamp01(Math.log(v / min) / Math.log(max / min))
-  const lin = clamp01((v - min) / (max - min))
-  return curve === 'pow' ? Math.cbrt(lin) : lin
-}
-
-function fromPos(pos: number, { min, max, curve = 'lin', steps, step }: KnobProps): number {
-  pos = clamp01(pos)
-  if (steps) return steps[Math.round(pos * (steps.length - 1))]
-  let v: number
-  if (curve === 'log') v = min * Math.pow(max / min, pos)
-  else if (curve === 'pow') v = min + (max - min) * pos * pos * pos
-  else v = min + (max - min) * pos
-  if (step) v = Math.round(v / step) * step
-  return Math.min(max, Math.max(min, Number(v.toPrecision(6))))
+  /** The setting an LFO can move by pointing at this knob. */
+  mod?: ModTarget
 }
 
 const START = -135
@@ -101,6 +72,12 @@ export function Knob(props: KnobProps) {
   const armed = learning && learn?.armed === learnId
   const cc = learning ? Object.entries(learn.map).find(([, id]) => id === learnId)?.[0] : undefined
 
+  // Choosing the knob an LFO moves.
+  const lfoPick = useLfoPick()
+  const { mod } = props
+  const picking = !!lfoPick?.picking
+  const picked = picking && !!mod && lfoPick.current === mod
+
   // Wheel needs a non-passive listener to stop the page from scrolling.
   useEffect(() => {
     const el = ref.current
@@ -118,6 +95,7 @@ export function Knob(props: KnobProps) {
   }, [])
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (picking) return
     if (learning) {
       e.preventDefault()
       learn.arm(learnId)
@@ -158,6 +136,13 @@ export function Knob(props: KnobProps) {
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (picking) {
+      if (mod && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault()
+        lfoPick.pick(mod)
+      }
+      return
+    }
     if (learning) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
@@ -182,14 +167,15 @@ export function Knob(props: KnobProps) {
   return (
     <div
       ref={ref}
-      className={`knob${dragging ? ' dragging' : ''}${disabled ? ' disabled' : ''}${learning ? ' learn' : ''}${armed ? ' armed' : ''}`}
+      className={`knob${dragging ? ' dragging' : ''}${disabled ? ' disabled' : ''}${learning ? ' learn' : ''}${armed ? ' armed' : ''}${picking ? (mod ? ' learn' : ' unpickable') : ''}${picked ? ' picked' : ''}`}
       role="slider"
-      tabIndex={disabled && !learning ? -1 : 0}
-      aria-label={learning ? `${label}: ${armed ? 'move a MIDI control to assign it' : cc ? `assigned to CC ${cc}` : 'tap to assign a MIDI control'}` : label}
+      tabIndex={picking ? (mod ? 0 : -1) : disabled && !learning ? -1 : 0}
+      aria-label={picking ? (mod ? `Move ${modTarget(mod).name} with the LFO` : `${label}: an LFO can’t move this`) : learning ? `${label}: ${armed ? 'move a MIDI control to assign it' : cc ? `assigned to CC ${cc}` : 'tap to assign a MIDI control'}` : label}
       aria-valuetext={text}
       aria-valuenow={value}
       aria-valuemin={props.steps ? props.steps[0] : props.min}
       aria-valuemax={props.steps ? props.steps[props.steps.length - 1] : props.max}
+      onClick={() => picking && mod && lfoPick.pick(mod)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
