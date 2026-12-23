@@ -82,7 +82,7 @@ export function OscSection({ patch: p, edit }: Props) {
           <Knob label="Noise" value={p.noise} {...knobFor('noise')} format={fmt.pct} defaultValue={0} onChange={(v) => edit((d) => void (d.noise = v))} />
         </Knobs>
       </Card>
-      <Card title="Modulator" className="accent-osc" info={EXPLAINERS.modulator}>
+      <Card title="Modulator" className={`accent-osc${p.mod.on ? '' : ' off'}`} info={EXPLAINERS.modulator} right={<Toggle label="Modulator on" on={p.mod.on} onChange={(v) => edit((d) => void (d.mod.on = v))} />}>
         <WavePicker label="Modulator waveform" osc={p.mod} set={(c) => edit((d) => c(d.mod))} />
         <Knobs>
           <Knob label="Ratio" value={p.mod.ratio} {...knobFor('mod.ratio')} format={fmt.ratio} defaultValue={1} onChange={(v) => edit((d) => void (d.mod.ratio = v))} />
@@ -91,7 +91,7 @@ export function OscSection({ patch: p, edit }: Props) {
           <Knob label="Env amt" value={p.mod.envAmount} {...knobFor('mod.envAmount')} format={fmt.pct} defaultValue={D.mod.envAmount} onChange={(v) => edit((d) => void (d.mod.envAmount = v))} />
         </Knobs>
       </Card>
-      <Card title="Modulation envelope" className="accent-osc" info={EXPLAINERS.modEnvelope}>
+      <Card title="Modulation envelope" className={`accent-osc${p.mod.on ? '' : ' off'}`} info={EXPLAINERS.modEnvelope}>
         <EnvelopeEditor path="mod.env" env={p.mod.env} defaults={D.mod.env} onChange={(e) => edit((d) => void (d.mod.env = e))} />
       </Card>
       <Operator3 patch={p} edit={edit} />
@@ -134,9 +134,10 @@ const FILTER_OPTIONS: { value: FilterType; label: string }[] = [
 ]
 
 export function FilterSection({ patch: p, edit }: Props) {
+  const off = p.filter.on ? '' : ' off'
   return (
     <>
-      <Card title="Filter" className="accent-filter" info={EXPLAINERS.filter}>
+      <Card title="Filter" className={`accent-filter${off}`} info={EXPLAINERS.filter} right={<Toggle label="Filter on" on={p.filter.on} onChange={(v) => edit((d) => void (d.filter.on = v))} />}>
         <div className="row">
           <Segmented label="Filter type" options={FILTER_OPTIONS} value={p.filter.type} onChange={(t) => edit((d) => void (d.filter.type = t))} />
           <Segmented
@@ -157,7 +158,7 @@ export function FilterSection({ patch: p, edit }: Props) {
           <Knob label="Key track" value={p.filter.keyTrack} {...knobFor('filter.keyTrack')} format={fmt.pct} defaultValue={D.filter.keyTrack} onChange={(v) => edit((d) => void (d.filter.keyTrack = v))} />
         </Knobs>
       </Card>
-      <Card title="Filter envelope" className="accent-filter" info={EXPLAINERS.filterEnvelope}>
+      <Card title="Filter envelope" className={`accent-filter${off}`} info={EXPLAINERS.filterEnvelope}>
         <EnvelopeEditor path="filter.env" env={p.filter.env} defaults={D.filter.env} onChange={(e) => edit((d) => void (d.filter.env = e))} />
       </Card>
     </>
@@ -190,7 +191,6 @@ export function AmpSection({ patch: p, edit }: Props) {
 }
 
 const DEST_OPTIONS: { value: LfoDest; label: string; title: string }[] = [
-  { value: 'off', label: 'Off', title: 'Not routed' },
   { value: 'pitch', label: 'Pitch', title: 'Vibrato' },
   { value: 'cutoff', label: 'Cutoff', title: 'Filter sweep' },
   { value: 'index', label: 'FM', title: 'FM index (timbre)' },
@@ -207,9 +207,15 @@ function LfoCard({ id, lfo, set }: { id: LfoKey; lfo: Lfo; set: (change: (l: Lfo
     if (v === 'knob' && !lfo.target) pick?.start(id)
     else set((l) => void (l.dest = v))
   }
+  const toggle = (on: boolean) =>
+    set((l) => {
+      l.on = on
+      // At depth 0 switching it on would seem to do nothing.
+      if (on && l.depth === 0) l.depth = 0.25
+    })
   const target = lfo.dest === 'knob' && lfo.target ? modTarget(lfo.target) : null
   return (
-    <Card title={title} className="accent-lfo" info={EXPLAINERS.lfo}>
+    <Card title={title} className={`accent-lfo${lfo.on ? '' : ' off'}`} info={EXPLAINERS.lfo} right={<Toggle label={`${title} on`} on={lfo.on} onChange={toggle} />}>
       <Segmented label={`${title} destination`} options={DEST_OPTIONS} value={lfo.dest} onChange={chooseDest} small />
       {target && (
         <div className="lfo-target">
@@ -225,7 +231,7 @@ function LfoCard({ id, lfo, set }: { id: LfoKey; lfo: Lfo; set: (change: (l: Lfo
       <WavePicker label={`${title} waveform`} osc={lfo} set={set} />
       <Knobs>
         <Knob label="Rate" value={lfo.rate} min={0.05} max={30} curve="log" format={fmt.hz} defaultValue={5} onChange={(v) => set((l) => void (l.rate = v))} />
-        <Knob label="Depth" value={lfo.depth} min={0} max={1} format={fmt.pct} defaultValue={0} disabled={lfo.dest === 'off'} onChange={(v) => set((l) => void (l.depth = v))} />
+        <Knob label="Depth" value={lfo.depth} min={0} max={1} format={fmt.pct} defaultValue={0} onChange={(v) => set((l) => void (l.depth = v))} />
       </Knobs>
     </Card>
   )

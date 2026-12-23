@@ -70,6 +70,7 @@ export const EXPLAINERS = {
     summary:
       'The modulator is never heard directly. It wobbles the carrier\u2019s frequency very fast, which adds new frequencies (sidebands) around the note. Its ratio sets which overtones appear; its index sets how bright the result is.',
     controls: [
+      { name: 'On/off', text: 'The switch at the top of the card. Switched off, there is no modulator FM and its envelope does nothing, but the settings are kept. Operator 3 in Stack works through the modulator, so it goes quiet too.' },
       WAVEFORM('the modulator', 'Richer shapes give a harsher, buzzier FM sound.'),
       RATIO('the note'),
       FINE,
@@ -92,6 +93,7 @@ export const EXPLAINERS = {
     summary:
       'The filter removes part of the frequency range after the oscillators, to make the sound darker, thinner or more vocal. It works on the carrier, operator 3 (in Dual) and the noise together.',
     controls: [
+      { name: 'On/off', text: 'The switch at the top of the card. Switched off, the sound goes past the filter untouched and its envelope does nothing, but the settings are kept.' },
       { name: 'Type', text: 'LP (low-pass) keeps the lows and cuts the highs; HP (high-pass) does the opposite; BP (band-pass) keeps only a band around the cutoff; Notch cuts just that band.' },
       { name: 'Slope', text: 'How steeply frequencies past the cutoff are cut: 12 dB per octave is gentle, 24 is steeper and more dramatic.' },
       { name: 'Cutoff', text: 'The frequency where the filter starts to act.' },
@@ -125,7 +127,8 @@ export const EXPLAINERS = {
     summary:
       'An LFO (low-frequency oscillator) is a slow, inaudible wave that moves another setting up and down by itself, for vibrato, tremolo, filter wobbles and other movement.',
     controls: [
-      { name: 'Destination', text: 'What the LFO moves. Pitch gives vibrato, Cutoff sweeps the filter, FM changes the modulation index (the timbre), Amp gives tremolo and Pan moves the sound left and right. Knob lets you tap any knob on the FM, Filter or Amp panels for the LFO to move. Off disconnects it.' },
+      { name: 'On/off', text: 'The switch at the top of the card. Switched off, the LFO moves nothing but keeps its settings.' },
+      { name: 'Destination', text: 'What the LFO moves. Pitch gives vibrato, Cutoff sweeps the filter, FM changes the modulation index (the timbre), Amp gives tremolo and Pan moves the sound left and right. Knob lets you tap any knob on the FM, Filter or Amp panels for the LFO to move.' },
       { name: 'Change', text: 'Shown when the destination is Knob: picks a different knob. Envelope times, glide, octave and others marked "Set once per note" take the LFO\u2019s value when each note starts, or for Release when it ends, so they don\u2019t move during a held note.' },
       { name: 'Waveform', text: 'The shape of the movement: sine and triangle sweep smoothly, square jumps between two values and saw ramps up then drops. Custom lets you draw your own.' },
       { name: 'Rate', text: 'How fast it moves, in cycles per second.' },

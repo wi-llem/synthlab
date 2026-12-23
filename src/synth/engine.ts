@@ -129,6 +129,12 @@ function paramValue(id: ModTarget, v: number, p: Patch): number {
 /** What a carrier made of oscillators plays. For an additive one it stands in until the worklet has loaded. */
 const carrierWave = (p: Patch): Wave => (p.carrier.source === 'additive' ? 'custom' : p.carrier.wave)
 
+/** How far an LFO moves its destination: not at all while it's switched off. */
+const lfoDepth = (l: Lfo) => (l.on ? l.depth : 0)
+
+/** The FM index, 0 while the modulator is switched off. */
+const modIndex = (p: Patch) => (p.mod.on ? p.mod.index : 0)
+
 const noiseLevel = (v: number) => v * v * 0.6
 
 /** An LFO's value (−1 to 1) at a point in its cycle. The oscillator's own square and saw peak a little lower. */
@@ -177,7 +183,10 @@ class Voice {
   private op3Lfo: GainNode | null = null
   private noiseSrc: AudioBufferSourceNode | null = null
   private noiseGain: GainNode | null = null
+  /** Everything audible comes together here, then goes through the filters, or past them while they're off. */
+  private input: GainNode
   private filters: BiquadFilterNode[] = []
+  private filtered = false
   private vca: GainNode
   private readonly engine: SynthEngine
   private readonly p: Patch // the patch the voice was started with (structure)
@@ -233,15 +242,18 @@ class Voice {
 
     this.modEnv = ctx.createGain()
     this.indexGain = ctx.createGain()
-    this.indexGain.gain.setValueAtTime(p.mod.index * cf * p.mod.ratio, t)
+    this.indexGain.gain.setValueAtTime(modIndex(p) * cf * p.mod.ratio, t)
     this.idxLfo = ctx.createGain()
-    this.idxLfo.gain.setValueAtTime(cf * p.mod.ratio, t)
+    this.idxLfo.gain.setValueAtTime(this.idxLfoGain(p, cf), t)
     engine.indexBus.connect(this.idxLfo)
     this.idxLfo.connect(this.indexGain.gain)
 
     this.modulator.connect(this.modEnv)
     this.modEnv.connect(this.indexGain)
     for (const c of this.carrierInputs) this.indexGain.connect(c.frequency)
+
+    this.input = ctx.createGain()
+    this.carrierMix.connect(this.input)
 
     // Filter (one or two stages)
     const stages = p.filter.slope === 24 ? 2 : 1
@@ -253,7 +265,6 @@ class Voice {
       engine.cutoffBus.connect(f.detune)
       this.filters.push(f)
     }
-    this.carrierMix.connect(this.filters[0])
     for (let i = 1; i < this.filters.length; i++) this.filters[i - 1].connect(this.filters[i])
 
     if (p.op3.on) {
@@ -268,7 +279,7 @@ class Voice {
       this.op3Amt.gain.setValueAtTime(this.op3Depth(p, cf), t)
       this.op3.connect(this.op3Env).connect(this.op3Amt)
       if (o.algorithm === 'dual') {
-        this.op3Amt.connect(this.filters[0])
+        this.op3Amt.connect(this.input)
         this.indexGain.connect(this.op3.frequency)
       } else {
         // The FM LFO moves both modulators' indexes, so it changes the timbre
@@ -288,6 +299,7 @@ class Voice {
     this.vca.gain.value = 0
     this.filters[this.filters.length - 1].connect(this.vca)
     this.vca.connect(engine.voiceBus)
+    this.routeFilter(p.filter.on, true)
 
     this.trigger(t, velocity, true)
 
@@ -299,6 +311,14 @@ class Voice {
     this.wireTargets(t)
   }
 
+  /** Switched off, the filters are out of the signal path, so they aren't rendered either. */
+  private routeFilter(on: boolean, fresh = false) {
+    if (!fresh && on === this.filtered) return
+    this.filtered = on
+    this.input.disconnect()
+    this.input.connect(on ? this.filters[0] : this.vca)
+  }
+
   private addNoise(t: number): GainNode {
     const { ctx, noiseBuffer, patch } = this.engine
     this.noiseSrc = ctx.createBufferSource()
@@ -306,7 +326,7 @@ class Voice {
     this.noiseSrc.loop = true
     const gain = (this.noiseGain = ctx.createGain())
     gain.gain.value = noiseLevel(patch.noise)
-    this.noiseSrc.connect(gain).connect(this.filters[0])
+    this.noiseSrc.connect(gain).connect(this.input)
     this.noiseSrc.start(t, Math.random() * 1.5)
     return gain
   }
@@ -357,7 +377,7 @@ class Voice {
       case 'mod.ratio':
         link(this.modulator.frequency, cf)
         // The deviation in Hz follows the ratio, to keep the index what the knob says.
-        link(this.indexGain.gain, () => this.engine.patch.mod.index * cf())
+        link(this.indexGain.gain, () => modIndex(this.engine.patch) * cf())
         break
       case 'mod.fine':
         link(this.modulator.detune)
@@ -390,6 +410,11 @@ class Voice {
 
   private carrierFreq(f: number) {
     return f * Math.pow(2, this.octave)
+  }
+
+  /** Scales the FM LFO, and any LFO on the Index knob, to Hz of deviation. */
+  private idxLfoGain(p: Patch, cf: number) {
+    return p.mod.on ? cf * p.mod.ratio : 0
   }
 
   /** op3's index in Hz of deviation, or its level when it is a carrier. */
@@ -475,8 +500,8 @@ class Voice {
     }
     for (const c of this.carrierInputs) set(c.frequency, cf)
     set(this.modulator.frequency, cf * p.mod.ratio)
-    set(this.indexGain.gain, p.mod.index * cf * p.mod.ratio)
-    set(this.idxLfo.gain, cf * p.mod.ratio)
+    set(this.indexGain.gain, modIndex(p) * cf * p.mod.ratio)
+    set(this.idxLfo.gain, this.idxLfoGain(p, cf))
     if (this.op3 && this.op3Amt) {
       set(this.op3.frequency, cf * p.op3.ratio)
       set(this.op3Amt.gain, this.op3Depth(p, cf))
@@ -500,8 +525,8 @@ class Voice {
     this.engine.applyWave(this.modulator, p.mod.wave, p.mod.shape)
     smooth(this.modulator.frequency, cf * p.mod.ratio, t)
     smooth(this.modulator.detune, p.mod.fine, t)
-    smooth(this.indexGain.gain, p.mod.index * cf * p.mod.ratio, t)
-    smooth(this.idxLfo.gain, cf * p.mod.ratio, t)
+    smooth(this.indexGain.gain, modIndex(p) * cf * p.mod.ratio, t)
+    smooth(this.idxLfo.gain, this.idxLfoGain(p, cf), t)
     if (this.op3 && this.op3Amt) {
       this.engine.applyWave(this.op3, p.op3.wave, p.op3.shape)
       smooth(this.op3.frequency, cf * p.op3.ratio, t)
@@ -509,6 +534,7 @@ class Voice {
       smooth(this.op3Amt.gain, this.op3Depth(p, cf), t)
       if (this.op3Lfo) smooth(this.op3Lfo.gain, cf * p.op3.ratio, t)
     }
+    this.routeFilter(p.filter.on)
     this.filters.forEach((f, i) => {
       if (f.type !== p.filter.type) f.type = p.filter.type
       smooth(f.frequency, this.cutoffFor(this.freq), t)
@@ -549,6 +575,7 @@ class Voice {
     this.indexGain.disconnect()
     this.idxLfo.disconnect()
     this.carrierMix.disconnect()
+    this.input.disconnect()
     this.noiseSrc?.disconnect()
     this.noiseGain?.disconnect()
     this.vca.disconnect()
@@ -678,7 +705,7 @@ export class SynthEngine {
     if (p.carrier.source === 'additive') this.loadAdditive()
 
     // LFOs
-    const ampDepth = LFO_KEYS.reduce((sum, k) => sum + (p[k].dest === 'amp' ? p[k].depth : 0), 0)
+    const ampDepth = LFO_KEYS.reduce((sum, k) => sum + (p[k].dest === 'amp' ? lfoDepth(p[k]) : 0), 0)
     smooth(this.ampMod.gain, 1 - Math.min(1, ampDepth) / 2, t)
     this.syncModChains(p, t)
     // Several tremolos share the full range, or together they'd swing past silence and past full level.
@@ -783,9 +810,10 @@ export class SynthEngine {
     const wanted = new Set<ModTarget>()
     for (const k of LFO_KEYS) {
       const l = p[k]
-      if (l.dest !== 'knob' || !l.target || modTarget(l.target).perNote) continue
+      if (!l.on || l.dest !== 'knob' || !l.target || modTarget(l.target).perNote) continue
       this.liveTargets.add(l.target)
-      const idle = (!p.op3.on && l.target.startsWith('op3.')) || (p.carrier.source !== 'additive' && BANK_TARGETS.has(l.target))
+      const card = l.target.split('.')[0]
+      const idle = ((card === 'mod' || card === 'op3' || card === 'filter') && !p[card].on) || (p.carrier.source !== 'additive' && BANK_TARGETS.has(l.target))
       if (l.depth > 0 && !idle) wanted.add(l.target)
     }
     // The resonance curve depends on the filter type. A shaper's curve can only be set once, so that takes a new chain.
@@ -848,7 +876,7 @@ export class SynthEngine {
     const moves = new Map<ModTarget, number>()
     LFO_KEYS.forEach((k, i) => {
       const cfg = p[k]
-      if (cfg.dest !== 'knob' || !cfg.target || cfg.depth === 0 || !modTarget(cfg.target).perNote) return
+      if (cfg.dest !== 'knob' || !cfg.target || lfoDepth(cfg) === 0 || !modTarget(cfg.target).perNote) return
       const l = this.lfos[i]
       const cycles = l.phase + l.rate * (t - l.at)
       const move = (cfg.depth / 2) * waveAt(cfg, cycles - Math.floor(cycles))
@@ -870,15 +898,14 @@ export class SynthEngine {
       l.at = t
       l.rate = cfg.rate
     }
-    const to = cfg.depth > 0 ? this.lfoTarget(cfg) : null
+    const d = lfoDepth(cfg)
+    const to = d > 0 ? this.lfoTarget(cfg) : null
     if (to !== l.to) {
       l.out.disconnect()
       if (to) l.out.connect(to as AudioNode)
       l.to = to
     }
-    const d = cfg.depth
     const scale: Record<Lfo['dest'], number> = {
-      off: 0,
       pitch: d * d * 1200, // cents
       cutoff: d * 4800, // cents
       index: d * 10, // FM index
@@ -891,8 +918,6 @@ export class SynthEngine {
 
   private lfoTarget(cfg: Lfo): AudioNode | AudioParam | null {
     switch (cfg.dest) {
-      case 'off':
-        return null
       case 'knob':
         return (cfg.target && this.modChains.get(cfg.target)?.shaper) ?? null
       case 'pitch':

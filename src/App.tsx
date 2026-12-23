@@ -271,6 +271,7 @@ export default function App() {
       if (!picking) return
       edit((d) => {
         const l = d[picking]
+        l.on = true
         l.dest = 'knob'
         l.target = target
         // At depth 0 picking a knob would seem to do nothing.
