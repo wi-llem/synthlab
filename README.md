@@ -6,9 +6,9 @@ A mobile-first FM synthesizer you design yourself, in the browser. Pick waveform
 
 - **FM voice**: carrier (sine/triangle/square/saw, octave, up to 4 detuned unison voices, noise) modulated by a second oscillator with its own waveform, frequency ratio (×0.25 to ×16, plus fine tune), modulation index and modulation envelope.
 - **Additive carrier**: instead of an oscillator, the carrier can be up to 32 separate sine waves, set with bars. Brightness, Odd/even, Damping (high partials fade sooner) and Stretch (from exact multiples to bell-like) shape them together, and the modulator can still FM the result.
-- **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB/oct, resonance, key tracking and a bipolar envelope.
+- **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB/oct, resonance, key tracking and a bipolar envelope. The filter and the modulator each have an on/off switch, which takes their envelope with them.
 - **Amp**: ADSR envelope, velocity sensitivity, and poly, mono or legato voice modes with glide.
-- **5 LFOs**: four waveforms, each routable to pitch (vibrato), filter cutoff, FM index, amplitude (tremolo), pan, or any knob on the FM, Filter and Amp panels: choose **Knob**, then tap the one to move. Settings that only matter when a note starts (envelopes, glide, octave…) take the LFO's value at that moment.
+- **5 LFOs**: each with its own on/off switch and four waveforms, routable to pitch (vibrato), filter cutoff, FM index, amplitude (tremolo), pan, or any knob on the FM, Filter and Amp panels: choose **Knob**, then tap the one to move. Settings that only matter when a note starts (envelopes, glide, octave…) take the LFO's value at that moment.
 - **Effects**: drive, chorus, phaser, delay (mono or ping-pong) and reverb.
 - **20 factory presets** in five groups: keys, bells & mallets, bass, leads, pads & FX.
 - **Your patches**: save them in the browser (`localStorage`); **Share** copies a link that carries the whole patch in its URL hash.

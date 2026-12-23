@@ -719,12 +719,21 @@
 
 .toggle {
   position: relative;
-  width: 44px;
-  height: 26px;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  padding: 0;
   border: 0;
-  border-radius: 13px;
+  border-radius: 9px;
   background: var(--line);
   transition: background 0.15s;
+}
+
+/* Invisible, so the small switch still has a 38px tall tap target. */
+.toggle::after {
+  content: '';
+  position: absolute;
+  inset: -10px -4px;
 }
 
 .toggle.on {
@@ -733,17 +742,17 @@
 
 .toggle-knob {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #fff;
   transition: transform 0.15s;
 }
 
 .toggle.on .toggle-knob {
-  transform: translateX(18px);
+  transform: translateX(14px);
 }
 
 /* ---------- Envelope ---------- */

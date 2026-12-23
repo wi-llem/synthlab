@@ -12,7 +12,7 @@ export type StandardWave = Exclude<Wave, 'custom'>
 export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'notch'] as const
 export type FilterType = (typeof FILTER_TYPES)[number]
 
-export const LFO_DESTS = ['off', 'pitch', 'cutoff', 'index', 'amp', 'pan', 'knob'] as const
+export const LFO_DESTS = ['pitch', 'cutoff', 'index', 'amp', 'pan', 'knob'] as const
 export type LfoDest = (typeof LFO_DESTS)[number]
 
 /** The LFOs in a patch. To add one, add it here and to DEFAULT_PATCH. */
@@ -72,6 +72,7 @@ export interface Envelope {
 }
 
 export interface Lfo {
+  on: boolean
   wave: Wave
   shape: Harmonics
   rate: number // Hz
@@ -96,6 +97,7 @@ export interface Patch extends Record<LfoKey, Lfo> {
     stretch: number // 0..1, from exact multiples to the partials of a struck bar
   }
   mod: {
+    on: boolean
     wave: Wave
     shape: Harmonics
     ratio: number // modulator frequency = note frequency × ratio
@@ -118,6 +120,7 @@ export interface Patch extends Record<LfoKey, Lfo> {
   }
   noise: number // 0..1 white noise mixed into the filter
   filter: {
+    on: boolean
     type: FilterType
     slope: 12 | 24
     cutoff: number // Hz
@@ -143,6 +146,7 @@ export const DEFAULT_PATCH: Patch = {
   name: 'Init',
   carrier: { source: 'osc', wave: 'sine', shape: SINE_SHAPE, octave: 0, unison: 1, detune: 12, brightness: 0, oddEven: 0, damping: 0, stretch: 0 },
   mod: {
+    on: true,
     wave: 'sine',
     shape: SINE_SHAPE,
     ratio: 1,
@@ -165,6 +169,7 @@ export const DEFAULT_PATCH: Patch = {
   },
   noise: 0,
   filter: {
+    on: true,
     type: 'lowpass',
     slope: 12,
     cutoff: 8000,
@@ -179,11 +184,11 @@ export const DEFAULT_PATCH: Patch = {
     env: { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.4 },
   },
   voice: { mode: 'poly', glide: 0.08 },
-  lfo1: { wave: 'sine', shape: SINE_SHAPE, rate: 5, depth: 0, dest: 'pitch', target: null },
-  lfo2: { wave: 'triangle', shape: SINE_SHAPE, rate: 0.5, depth: 0, dest: 'cutoff', target: null },
-  lfo3: { wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'off', target: null },
-  lfo4: { wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'off', target: null },
-  lfo5: { wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'off', target: null },
+  lfo1: { on: false, wave: 'sine', shape: SINE_SHAPE, rate: 5, depth: 0, dest: 'pitch', target: null },
+  lfo2: { on: false, wave: 'triangle', shape: SINE_SHAPE, rate: 0.5, depth: 0, dest: 'cutoff', target: null },
+  lfo3: { on: false, wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'pitch', target: null },
+  lfo4: { on: false, wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'pitch', target: null },
+  lfo5: { on: false, wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'pitch', target: null },
   fx: [{ id: 'reverb1', type: 'reverb', on: true, ...FX_DEFAULTS.reverb }],
   master: 0.8,
 }
@@ -213,13 +218,18 @@ function envelope(v: unknown, d: Envelope): Envelope {
 function lfo(v: unknown, d: Lfo): Lfo {
   const l = obj(v)
   const target = isModTarget(l?.target) ? l.target : null
-  const dest = oneOf(l?.dest, LFO_DESTS, d.dest)
+  const known = oneOf(l?.dest, LFO_DESTS, d.dest)
+  const dest = known === 'knob' && !target ? d.dest : known
+  const depth = clamp(l?.depth, 0, 1, d.depth)
+  // Patches from before LFOs had a switch turned one off with its destination or its depth.
+  const wasOn = l !== undefined && depth > 0 && (l.dest === undefined || l.dest === dest)
   return {
+    on: bool(l?.on, wasOn),
     wave: oneOf(l?.wave, WAVES, d.wave),
     shape: normalizeShape(l?.shape),
     rate: clamp(l?.rate, 0.05, 30, d.rate),
-    depth: clamp(l?.depth, 0, 1, d.depth),
-    dest: dest === 'knob' && !target ? 'off' : dest,
+    depth,
+    dest,
     target,
   }
 }
@@ -335,6 +345,7 @@ export function normalizePatch(input: unknown): Patch {
       stretch: clamp(c?.stretch, 0, 1, d.carrier.stretch),
     },
     mod: {
+      on: bool(m?.on, d.mod.on),
       wave: oneOf(m?.wave, WAVES, d.mod.wave),
       shape: normalizeShape(m?.shape),
       ratio: clamp(m?.ratio, 0.25, 16, d.mod.ratio),
@@ -357,6 +368,7 @@ export function normalizePatch(input: unknown): Patch {
     },
     noise: clamp(p?.noise, 0, 1, d.noise),
     filter: {
+      on: bool(f?.on, d.filter.on),
       type: oneOf(f?.type, FILTER_TYPES, d.filter.type),
       slope: oneOf(f?.slope, [12, 24] as const, d.filter.slope),
       cutoff: clamp(f?.cutoff, 20, 18000, d.filter.cutoff),
@@ -382,7 +394,10 @@ export function normalizePatch(input: unknown): Patch {
 
 /** A patch from a partial description, the rest taken from the defaults. */
 export function makePatch(partial: DeepPartial<Patch>): Patch {
-  return normalizePatch(deepMerge(DEFAULT_PATCH, partial))
+  const p = deepMerge(DEFAULT_PATCH, partial)
+  // An LFO that a preset sets up is on, unless it says otherwise.
+  for (const k of LFO_KEYS) if (partial[k]) p[k].on = partial[k].on ?? true
+  return normalizePatch(p)
 }
 
 export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
