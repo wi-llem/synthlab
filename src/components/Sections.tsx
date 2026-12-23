@@ -7,6 +7,7 @@ import {
   MAX_FX,
   newFx,
   type Algorithm,
+  type CarrierSource,
   type FilterType,
   type Fx,
   type FxOf,
@@ -18,10 +19,12 @@ import {
   type VoiceMode,
 } from '../synth/patch'
 import { knobFor, modTarget } from '../synth/modTargets'
+import { shapeOf } from '../synth/waveshape'
 import { Card, EnvelopeEditor, Knobs, Segmented, Toggle, WavePicker } from './controls'
-import { EXPLAINERS, FX_EXPLAINERS, FX_ORDER_TIP, op3Explainer, type Explainer } from './explainers'
+import { carrierExplainer, EXPLAINERS, FX_EXPLAINERS, FX_ORDER_TIP, op3Explainer, type Explainer } from './explainers'
 import { fmt } from './format'
 import { saveCollapsed } from './collapsed'
+import { WaveEditor } from './WaveEditor'
 import { Knob } from './Knob'
 import { lfoName, useLfoPick } from './lfoPick'
 import { Sheet } from './PresetBar'
@@ -38,15 +41,44 @@ const ALGORITHM_OPTIONS: { value: Algorithm; label: string; title: string }[] = 
   { value: 'dual', label: 'Dual', title: 'Op 3 is a second carrier, modulated by the modulator' },
 ]
 
+const SOURCE_OPTIONS: { value: CarrierSource; label: string; title: string }[] = [
+  { value: 'osc', label: 'Oscillator', title: 'One repeating waveform' },
+  { value: 'additive', label: 'Additive', title: 'Separate sine waves, each with its own fade and pitch' },
+]
+
 export function OscSection({ patch: p, edit }: Props) {
+  const c = p.carrier
+  const additive = c.source === 'additive'
+  const pickSource = (s: CarrierSource) =>
+    edit((d) => {
+      // Start from the harmonics of the wave that was playing.
+      if (s === 'additive') d.carrier.shape = shapeOf(d.carrier)
+      d.carrier.source = s
+    })
   return (
     <>
-      <Card title="Carrier" className="accent-osc" info={EXPLAINERS.carrier}>
-        <WavePicker label="Carrier waveform" osc={p.carrier} set={(c) => edit((d) => c(d.carrier))} />
+      <Card title="Carrier" className="accent-osc" info={carrierExplainer(c.source)}>
+        <Segmented label="Carrier source" options={SOURCE_OPTIONS} value={c.source} onChange={pickSource} small />
+        {additive ? (
+          <WaveEditor label="Partials" shape={c.shape} onChange={(s) => edit((d) => void (d.carrier.shape = s))} />
+        ) : (
+          <WavePicker label="Carrier waveform" osc={c} set={(change) => edit((d) => change(d.carrier))} />
+        )}
         <Knobs>
           <Knob label="Octave" value={p.carrier.octave} {...knobFor('carrier.octave')} format={fmt.signedInt} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.octave = v))} />
-          <Knob label="Unison" value={p.carrier.unison} {...knobFor('carrier.unison')} format={fmt.int} defaultValue={1} onChange={(v) => edit((d) => void (d.carrier.unison = v))} />
-          <Knob label="Spread" value={p.carrier.detune} {...knobFor('carrier.detune')} format={fmt.cents} defaultValue={D.carrier.detune} disabled={p.carrier.unison === 1} onChange={(v) => edit((d) => void (d.carrier.detune = v))} />
+          {additive ? (
+            <>
+              <Knob label="Brightness" value={c.brightness} {...knobFor('carrier.brightness')} bipolar format={fmt.signedPct} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.brightness = v))} />
+              <Knob label="Odd/even" value={c.oddEven} {...knobFor('carrier.oddEven')} bipolar format={fmt.signedPct} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.oddEven = v))} />
+              <Knob label="Damping" value={c.damping} {...knobFor('carrier.damping')} format={fmt.pct} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.damping = v))} />
+              <Knob label="Stretch" value={c.stretch} {...knobFor('carrier.stretch')} format={fmt.pct} defaultValue={0} onChange={(v) => edit((d) => void (d.carrier.stretch = v))} />
+            </>
+          ) : (
+            <>
+              <Knob label="Unison" value={p.carrier.unison} {...knobFor('carrier.unison')} format={fmt.int} defaultValue={1} onChange={(v) => edit((d) => void (d.carrier.unison = v))} />
+              <Knob label="Spread" value={p.carrier.detune} {...knobFor('carrier.detune')} format={fmt.cents} defaultValue={D.carrier.detune} disabled={p.carrier.unison === 1} onChange={(v) => edit((d) => void (d.carrier.detune = v))} />
+            </>
+          )}
           <Knob label="Noise" value={p.noise} {...knobFor('noise')} format={fmt.pct} defaultValue={0} onChange={(v) => edit((d) => void (d.noise = v))} />
         </Knobs>
       </Card>

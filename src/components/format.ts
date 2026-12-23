@@ -3,6 +3,7 @@ export const fmt = {
   hz: (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 1 : 2)}k` : v >= 10 ? `${Math.round(v)}` : v.toFixed(2)) + ' Hz',
   time: (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`),
   pct: (v: number) => `${Math.round(v * 100)}%`,
+  signedPct: (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`,
   cents: (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} ct`,
   int: (v: number) => `${Math.round(v)}`,
   signedInt: (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)}`,

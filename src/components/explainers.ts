@@ -1,4 +1,4 @@
-import type { Algorithm, FxType } from '../synth/patch'
+import type { Algorithm, CarrierSource, FxType } from '../synth/patch'
 
 /** The text behind a card's info button: what the card does, then one entry per control. */
 export interface Explainer {
@@ -26,19 +26,46 @@ const RATIO = (of: string): Explainer['controls'][number] => ({
 
 const FINE = { name: 'Fine', text: 'Detunes it slightly, in cents (hundredths of a semitone). Small amounts make the sound slowly beat or shimmer.' }
 
-export const EXPLAINERS = {
-  carrier: {
+const CARRIER_COMMON = {
+  source: { name: 'Source', text: 'What the carrier is made of. Oscillator plays one repeating waveform; Additive builds the sound from separate sine waves (partials), each with its own fade and pitch.' },
+  octave: { name: 'Octave', text: 'Shifts the whole sound up or down by whole octaves.' },
+  noise: { name: 'Noise', text: 'Mixes white noise in with the carrier, before the filter. Useful for breath, wind and percussive attacks.' },
+}
+
+const CARRIER_EXPLAINERS: Record<CarrierSource, Explainer> = {
+  osc: {
     summary:
       'The carrier is the oscillator you actually hear. On its own it plays a plain waveform at the pitch of the note; the modulator (and optionally operator 3) bends its frequency to create the FM timbre.',
     controls: [
+      CARRIER_COMMON.source,
       WAVEFORM('the carrier'),
-      { name: 'Octave', text: 'Shifts the whole sound up or down by whole octaves.' },
+      CARRIER_COMMON.octave,
       { name: 'Unison', text: 'Stacks up to 4 copies of the carrier for a thicker sound. Each extra copy costs a little more processing.' },
       { name: 'Spread', text: 'How far apart the unison copies are detuned, in cents. Only active when Unison is above 1.' },
-      { name: 'Noise', text: 'Mixes white noise in with the carrier, before the filter. Useful for breath, wind and percussive attacks.' },
+      CARRIER_COMMON.noise,
     ],
     tip: 'With the modulator\u2019s Index at 0 you hear the carrier alone. Turn Index up slowly to hear FM take over.',
   },
+  additive: {
+    summary:
+      'The carrier is the part you actually hear. Here it is a stack of up to 32 sine waves, called partials. The bars set how loud each one is when the note starts; the knobs then shape them all together.',
+    controls: [
+      CARRIER_COMMON.source,
+      { name: 'Bars', text: 'Each bar is one sine wave: the first is the note itself, the second twice its frequency, and so on. You can also draw a cycle above them, and the bars follow.' },
+      CARRIER_COMMON.octave,
+      { name: 'Brightness', text: 'Tilts the bars: up favours the high partials, down the low ones. It only changes bars that are raised.' },
+      { name: 'Odd/even', text: 'Down removes the even partials, for a hollow, clarinet-like sound. Up removes the odd ones, except the first, for a sound closer to an octave higher.' },
+      { name: 'Damping', text: 'Makes each partial fade sooner than the one below it, like a plucked string: bright at first, then mellow. At 0 the balance stays the same for the whole note.' },
+      { name: 'Stretch', text: 'Moves the partials away from exact multiples of the note. A little sounds like piano strings; a lot sounds like bells and metal bars.' },
+      CARRIER_COMMON.noise,
+    ],
+    tip: 'Turn the modulator\u2019s Index to 0 to hear the partials alone. With Index up, the modulator bends all of them, as it does an oscillator.',
+  },
+}
+
+export const carrierExplainer = (source: CarrierSource) => CARRIER_EXPLAINERS[source]
+
+export const EXPLAINERS = {
   modulator: {
     summary:
       'The modulator is never heard directly. It wobbles the carrier\u2019s frequency very fast, which adds new frequencies (sidebands) around the note. Its ratio sets which overtones appear; its index sets how bright the result is.',

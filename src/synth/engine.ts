@@ -1,4 +1,5 @@
 import * as Tone from 'tone'
+import { createPartialBank, loadAdditive, type PartialBank } from './additive'
 import { createFxUnit, fxShape, type FxUnit } from './effects'
 import { modTarget, readTarget, withTarget, type ModTarget } from './modTargets'
 import { LFO_KEYS, type Envelope, type FilterType, type Lfo, type Patch, type StandardWave, type Wave } from './patch'
@@ -12,6 +13,9 @@ import { coef, HARMONICS, synthesize, type Harmonics } from './waveshape'
  *     modulator ─► modEnv ─► indexGain ─► carrier.frequency (×unison)
  *     carriers ─► carrierMix ─┐
  *     noise ─► noiseGain ─────┴► filter(s) ─► vca ─► voiceBus
+ *
+ *   the carriers are oscillators, or one bank of partials (see additive.ts),
+ *   which has the same frequency and detune inputs.
  *
  *   operator 3 (only built when switched on), depending on the algorithm:
  *     stack     op3 ─► op3Env ─► op3Amt ─► modulator.frequency
@@ -122,6 +126,9 @@ function paramValue(id: ModTarget, v: number, p: Patch): number {
   }
 }
 
+/** What a carrier made of oscillators plays. For an additive one it stands in until the worklet has loaded. */
+const carrierWave = (p: Patch): Wave => (p.carrier.source === 'additive' ? 'custom' : p.carrier.wave)
+
 const noiseLevel = (v: number) => v * v * 0.6
 
 /** An LFO's value (−1 to 1) at a point in its cycle. The oscillator's own square and saw peak a little lower. */
@@ -142,6 +149,10 @@ function waveAt(cfg: Lfo, phase: number): number {
   }
 }
 
+/** The additive carrier's controls: settings of a patch and parameters of the bank, by the same name. */
+const BANK_CONTROLS = ['brightness', 'oddEven', 'damping', 'stretch'] as const
+const BANK_TARGETS = new Set<ModTarget>(BANK_CONTROLS.map((k) => `carrier.${k}` as const))
+
 class Voice {
   readonly started: number
   note: number
@@ -150,7 +161,11 @@ class Voice {
   finished = false
   velocity: number
 
-  private carriers: OscillatorNode[] = []
+  private carriers: OscillatorNode[] = [] // none when the carrier is additive
+  private bank: PartialBank | null = null
+  private triggers = 0
+  /** Where the carrier's pitch goes in, whichever kind it is. */
+  private carrierInputs: { frequency: AudioParam; detune: AudioParam }[]
   private modulator: OscillatorNode
   private modEnv: GainNode
   private indexGain: GainNode
@@ -186,15 +201,27 @@ class Voice {
 
     // Carriers (unison stack)
     this.carrierMix = ctx.createGain()
-    this.carrierMix.gain.value = 1 / Math.sqrt(p.carrier.unison)
-    for (let i = 0; i < p.carrier.unison; i++) {
-      const osc = ctx.createOscillator()
-      engine.applyWave(osc, p.carrier.wave, p.carrier.shape)
-      osc.frequency.setValueAtTime(cf, t)
-      osc.detune.value = this.unisonDetune(i)
-      osc.connect(this.carrierMix)
-      engine.pitchBus.connect(osc.detune)
-      this.carriers.push(osc)
+    if (p.carrier.source === 'additive') this.bank = engine.partialBank(p.carrier.shape)
+    if (this.bank) {
+      const bank = this.bank
+      for (const k of BANK_CONTROLS) bank.param(k).value = p.carrier[k]
+      bank.node.connect(this.carrierMix)
+      this.carrierInputs = [{ frequency: bank.param('frequency'), detune: bank.param('detune') }]
+    } else {
+      const n = this.unison
+      this.carrierMix.gain.value = 1 / Math.sqrt(n)
+      for (let i = 0; i < n; i++) {
+        const osc = ctx.createOscillator()
+        engine.applyWave(osc, carrierWave(p), p.carrier.shape)
+        osc.detune.value = this.unisonDetune(i)
+        osc.connect(this.carrierMix)
+        this.carriers.push(osc)
+      }
+      this.carrierInputs = this.carriers
+    }
+    for (const c of this.carrierInputs) {
+      c.frequency.setValueAtTime(cf, t)
+      engine.pitchBus.connect(c.detune)
     }
 
     // Modulator → envelope → index (Hz of deviation) → carrier frequencies
@@ -214,7 +241,7 @@ class Voice {
 
     this.modulator.connect(this.modEnv)
     this.modEnv.connect(this.indexGain)
-    for (const c of this.carriers) this.indexGain.connect(c.frequency)
+    for (const c of this.carrierInputs) this.indexGain.connect(c.frequency)
 
     // Filter (one or two stages)
     const stages = p.filter.slope === 24 ? 2 : 1
@@ -251,7 +278,7 @@ class Voice {
         engine.indexBus.connect(this.op3Lfo)
         this.op3Lfo.connect(this.op3Amt.gain)
         if (o.algorithm === 'stack') this.op3Amt.connect(this.modulator.frequency)
-        else for (const c of this.carriers) this.op3Amt.connect(c.frequency)
+        else for (const c of this.carrierInputs) this.op3Amt.connect(c.frequency)
       }
     }
 
@@ -267,7 +294,8 @@ class Voice {
     for (const c of this.carriers) c.start(t)
     this.modulator.start(t)
     this.op3?.start(t)
-    this.carriers[0].onended = () => this.dispose()
+    // Not a carrier: an additive one has no end to wait for.
+    this.modulator.onended = () => this.dispose()
     this.wireTargets(t)
   }
 
@@ -317,6 +345,12 @@ class Voice {
         if (n > 1) this.carriers.forEach((c, i) => link(c.detune, () => i / (n - 1) - 0.5))
         break
       }
+      case 'carrier.brightness':
+      case 'carrier.oddEven':
+      case 'carrier.damping':
+      case 'carrier.stretch':
+        if (this.bank) link(this.bank.param(id.slice('carrier.'.length) as (typeof BANK_CONTROLS)[number]))
+        break
       case 'noise':
         link((this.noiseGain ?? this.addNoise(t)).gain)
         break
@@ -366,8 +400,13 @@ class Voice {
     return this.p.op3.algorithm === 'dual' ? p.op3.level : p.op3.index * cf * p.op3.ratio
   }
 
+  /** An additive carrier isn't stacked: each copy would cost as much as another voice. */
+  private get unison() {
+    return this.p.carrier.source === 'additive' ? 1 : this.p.carrier.unison
+  }
+
   private unisonDetune(i: number) {
-    const n = this.p.carrier.unison
+    const n = this.unison
     if (n === 1) return 0
     const spread = this.engine.patch.carrier.detune
     return -spread / 2 + (spread * i) / (n - 1)
@@ -384,6 +423,7 @@ class Voice {
     const p = this.engine.notePatch(t)
     this.velocity = velocity
     this.released = false
+    this.bank?.param('trigger').setValueAtTime(++this.triggers, t)
     const peak = 1 - p.amp.velocity + p.amp.velocity * velocity
     envOn(this.vca.gain, t, p.amp.env, 0, peak, fresh)
     const a = p.mod.envAmount
@@ -433,7 +473,7 @@ class Voice {
       if (glide > 0) param.setTargetAtTime(v, t, glide / 3)
       else param.setValueAtTime(v, t)
     }
-    for (const c of this.carriers) set(c.frequency, cf)
+    for (const c of this.carrierInputs) set(c.frequency, cf)
     set(this.modulator.frequency, cf * p.mod.ratio)
     set(this.indexGain.gain, p.mod.index * cf * p.mod.ratio)
     set(this.idxLfo.gain, cf * p.mod.ratio)
@@ -450,9 +490,13 @@ class Voice {
   update(p: Patch, t: number) {
     const cf = this.carrierFreq(this.freq)
     this.carriers.forEach((c, i) => {
-      this.engine.applyWave(c, p.carrier.wave, p.carrier.shape)
+      this.engine.applyWave(c, carrierWave(p), p.carrier.shape)
       smooth(c.detune, this.unisonDetune(i), t)
     })
+    if (this.bank) {
+      this.bank.setShape(p.carrier.shape)
+      for (const k of BANK_CONTROLS) smooth(this.bank.param(k), p.carrier[k], t)
+    }
     this.engine.applyWave(this.modulator, p.mod.wave, p.mod.shape)
     smooth(this.modulator.frequency, cf * p.mod.ratio, t)
     smooth(this.modulator.detune, p.mod.fine, t)
@@ -483,10 +527,9 @@ class Voice {
       l.bus.disconnect(l.to as AudioNode)
       l.gain?.disconnect()
     }
-    for (const c of this.carriers) {
-      e.pitchBus.disconnect(c.detune)
-      c.disconnect()
-    }
+    for (const c of this.carrierInputs) e.pitchBus.disconnect(c.detune)
+    for (const c of this.carriers) c.disconnect()
+    this.bank?.dispose()
     e.pitchBus.disconnect(this.modulator.detune)
     e.indexBus.disconnect(this.idxLfo)
     if (this.op3) {
@@ -515,6 +558,9 @@ class Voice {
 
 export class SynthEngine {
   readonly ctx: AudioContext
+  private readonly toneCtx = Tone.getContext()
+  private additiveReady = false
+  private additiveLoad: Promise<void> | null = null
   patch: Patch
   readonly noiseBuffer: AudioBuffer
   readonly pitchBus: GainNode
@@ -595,9 +641,21 @@ export class SynthEngine {
     this.applyGlobals(patch)
   }
 
-  /** Waits for reverb impulse responses (needed for offline rendering). */
+  /** Waits for reverb impulse responses and worklets (needed for offline rendering). */
   async ready(): Promise<void> {
-    await Promise.all([...this.fxUnits.values()].map((u) => u.ready()))
+    await Promise.all([this.additiveLoad, ...[...this.fxUnits.values()].map((u) => u.ready())])
+  }
+
+  private loadAdditive() {
+    this.additiveLoad ??= loadAdditive(this.toneCtx).then(
+      () => void (this.additiveReady = true),
+      (err) => console.warn('Additive carrier unavailable, playing its harmonics as a plain waveform:', err),
+    )
+  }
+
+  /** A new note's partials, or null while they can't be played. */
+  partialBank(shape: Harmonics): PartialBank | null {
+    return this.additiveReady ? createPartialBank(this.toneCtx, shape) : null
   }
 
   get activeVoices() {
@@ -617,6 +675,7 @@ export class SynthEngine {
     const t = this.ctx.currentTime
     smooth(this.voiceBus.gain, p.amp.level * VOICE_HEADROOM, t)
     this.master.gain.rampTo(p.master * p.master, 0.03)
+    if (p.carrier.source === 'additive') this.loadAdditive()
 
     // LFOs
     const ampDepth = LFO_KEYS.reduce((sum, k) => sum + (p[k].dest === 'amp' ? p[k].depth : 0), 0)
@@ -726,7 +785,8 @@ export class SynthEngine {
       const l = p[k]
       if (l.dest !== 'knob' || !l.target || modTarget(l.target).perNote) continue
       this.liveTargets.add(l.target)
-      if (l.depth > 0 && (p.op3.on || !l.target.startsWith('op3.'))) wanted.add(l.target)
+      const idle = (!p.op3.on && l.target.startsWith('op3.')) || (p.carrier.source !== 'additive' && BANK_TARGETS.has(l.target))
+      if (l.depth > 0 && !idle) wanted.add(l.target)
     }
     // The resonance curve depends on the filter type. A shaper's curve can only be set once, so that takes a new chain.
     const keyOf = (id: ModTarget) => (id === 'filter.resonance' ? p.filter.type : '')

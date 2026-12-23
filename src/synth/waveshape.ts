@@ -43,6 +43,10 @@ export function standardShape(wave: 'sine' | 'triangle' | 'square' | 'sawtooth')
   return makeShape(sin, [])
 }
 
+/** The harmonics to start editing from: those of the wave that was playing, unless the shape has been edited before. */
+export const shapeOf = (o: { wave: Parameters<typeof standardShape>[0] | 'custom'; shape: Harmonics }): Harmonics =>
+  o.wave !== 'custom' && JSON.stringify(o.shape) === JSON.stringify(SINE_SHAPE) ? standardShape(o.wave) : o.shape
+
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(-1, v)) : 0)
 
 /** Validates a shape from a saved or shared patch. */
