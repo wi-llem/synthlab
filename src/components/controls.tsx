@@ -2,7 +2,7 @@ import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'rea
 import { createPortal } from 'react-dom'
 import { WAVES, type Envelope, type Wave } from '../synth/patch'
 import { knobFor, type EnvPath } from '../synth/modTargets'
-import { SINE_SHAPE, standardShape, type Harmonics } from '../synth/waveshape'
+import { shapeOf, type Harmonics } from '../synth/waveshape'
 import { WaveEditor } from './WaveEditor'
 import type { Explainer } from './explainers'
 import { fmt } from './format'
@@ -154,8 +154,7 @@ export interface OscWave {
 export function WavePicker({ label, osc, set }: { label: string; osc: OscWave; set: (change: (o: OscWave) => void) => void }) {
   const pick = (w: Wave) =>
     set((o) => {
-      // The first time Custom is picked, start from the wave that was playing, not a bare sine.
-      if (w === 'custom' && o.wave !== 'custom' && JSON.stringify(o.shape) === JSON.stringify(SINE_SHAPE)) o.shape = standardShape(o.wave)
+      if (w === 'custom') o.shape = shapeOf(o)
       o.wave = w
     })
   return (

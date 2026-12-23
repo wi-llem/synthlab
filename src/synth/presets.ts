@@ -1,4 +1,5 @@
 import { makePatch, type Patch } from './patch'
+import { standardShape } from './waveshape'
 
 export interface PresetGroup {
   name: string
@@ -287,6 +288,36 @@ export const PRESET_GROUPS: PresetGroup[] = [
           { type: 'crusher', bits: 4, rate: 6000, mix: 1 },
           { type: 'delay', time: 0.18, feedback: 0.3, pingPong: true, mix: 0.18 },
         ],
+      }),
+    ],
+  },
+  {
+    name: 'Additive',
+    presets: [
+      makePatch({
+        name: 'Struck Bar',
+        carrier: { source: 'additive', shape: { sin: [1, 0.6, 0.45, 0.3, 0.2], cos: [] }, octave: 1, damping: 0.35, stretch: 1 },
+        mod: { index: 0 },
+        filter: { cutoff: 18000 },
+        amp: { velocity: 0.6, env: { attack: 0.001, decay: 4, sustain: 0, release: 2 } },
+        fx: [{ type: 'reverb', decay: 3, mix: 0.25 }],
+      }),
+      makePatch({
+        name: 'Steel String',
+        carrier: { source: 'additive', shape: standardShape('sawtooth'), brightness: 0.15, damping: 0.3, stretch: 0.12 },
+        mod: { index: 0 },
+        filter: { cutoff: 14000 },
+        amp: { velocity: 0.6, env: { attack: 0.001, decay: 5, sustain: 0, release: 0.3 } },
+        fx: [{ type: 'chorus', rate: 0.6, depth: 0.25, mix: 0.25 }, { type: 'reverb', decay: 2, mix: 0.18 }],
+      }),
+      makePatch({
+        name: 'Shifting Reed',
+        carrier: { source: 'additive', shape: standardShape('sawtooth'), brightness: -0.2, oddEven: -0.5 },
+        mod: { index: 0 },
+        filter: { cutoff: 9000 },
+        amp: { velocity: 0.3, env: { attack: 0.12, decay: 0.5, sustain: 0.85, release: 0.6 } },
+        lfo1: { wave: 'sine', rate: 0.25, depth: 0.5, dest: 'knob', target: 'carrier.oddEven' },
+        fx: [{ type: 'reverb', decay: 3, mix: 0.3 }],
       }),
     ],
   },

@@ -31,6 +31,8 @@ src/
 │   ├── scale.ts          Knob position ↔ value (lin/log/pow/steps), shared by Knob and the engine
 │   ├── engine.ts         SynthEngine: voices from raw Web Audio nodes, LFOs, FX chain, sustain/bend/vibrato
 │   ├── effects.ts        One unit of audio nodes per effect in the patch's effects list
+│   ├── additive.ts       The additive carrier: an AudioWorklet per voice that sums up to 32 partials
+│   ├── worklet.ts        Loads AudioWorklet processors, once per context
 │   ├── lofi.ts           The Crusher (AudioWorklet) and Tape effects
 │   ├── waveshape.ts      Custom waveforms as harmonics: drawing ↔ harmonics, standard shapes, validation
 │   ├── presets.ts        Factory presets, grouped

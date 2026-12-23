@@ -19,6 +19,12 @@ export type LfoDest = (typeof LFO_DESTS)[number]
 export const LFO_KEYS = ['lfo1', 'lfo2', 'lfo3', 'lfo4', 'lfo5'] as const
 export type LfoKey = (typeof LFO_KEYS)[number]
 
+// What the carrier is made of:
+//   osc       an oscillator (or a unison stack) playing `wave`
+//   additive  a sine per harmonic of `shape`, each with its own fade and pitch
+export const CARRIER_SOURCES = ['osc', 'additive'] as const
+export type CarrierSource = (typeof CARRIER_SOURCES)[number]
+
 // How operator 3 is wired in:
 //   stack     op3 → modulator → carrier (op3 makes the modulator's waveform richer)
 //   parallel  op3 + modulator → carrier (two independent sets of sidebands)
@@ -77,11 +83,17 @@ export interface Lfo {
 export interface Patch extends Record<LfoKey, Lfo> {
   name: string
   carrier: {
+    source: CarrierSource
     wave: Wave
     shape: Harmonics
     octave: number // -2..2
     unison: number // 1..4 stacked carriers
     detune: number // unison spread in cents
+    // Additive only:
+    brightness: number // -1..1, tilts the partials towards the low or the high ones
+    oddEven: number // -1 = odd partials only, 1 = even only (plus the first)
+    damping: number // 0..1, how much sooner high partials fade
+    stretch: number // 0..1, from exact multiples to the partials of a struck bar
   }
   mod: {
     wave: Wave
@@ -129,7 +141,7 @@ export interface Patch extends Record<LfoKey, Lfo> {
 
 export const DEFAULT_PATCH: Patch = {
   name: 'Init',
-  carrier: { wave: 'sine', shape: SINE_SHAPE, octave: 0, unison: 1, detune: 12 },
+  carrier: { source: 'osc', wave: 'sine', shape: SINE_SHAPE, octave: 0, unison: 1, detune: 12, brightness: 0, oddEven: 0, damping: 0, stretch: 0 },
   mod: {
     wave: 'sine',
     shape: SINE_SHAPE,
@@ -311,11 +323,16 @@ export function normalizePatch(input: unknown): Patch {
   return {
     name: typeof p?.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 40) : d.name,
     carrier: {
+      source: oneOf(c?.source, CARRIER_SOURCES, d.carrier.source),
       wave: oneOf(c?.wave, WAVES, d.carrier.wave),
       shape: normalizeShape(c?.shape),
       octave: Math.round(clamp(c?.octave, -2, 2, d.carrier.octave)),
       unison: Math.round(clamp(c?.unison, 1, 4, d.carrier.unison)),
       detune: clamp(c?.detune, 0, 50, d.carrier.detune),
+      brightness: clamp(c?.brightness, -1, 1, d.carrier.brightness),
+      oddEven: clamp(c?.oddEven, -1, 1, d.carrier.oddEven),
+      damping: clamp(c?.damping, 0, 1, d.carrier.damping),
+      stretch: clamp(c?.stretch, 0, 1, d.carrier.stretch),
     },
     mod: {
       wave: oneOf(m?.wave, WAVES, d.mod.wave),

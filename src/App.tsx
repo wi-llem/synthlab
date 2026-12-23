@@ -14,6 +14,7 @@ import { useMidi } from './midi'
 import { knobName, MidiLearnProvider, useMidiLearn } from './midiLearn'
 import { usePatchHistory } from './patchHistory'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
+import { loadAdditive } from './synth/additive'
 import { SynthEngine } from './synth/engine'
 import { modTarget, type ModTarget } from './synth/modTargets'
 import { DEFAULT_PATCH, patchesEqual, type LfoKey, type Patch } from './synth/patch'
@@ -69,6 +70,8 @@ export default function App() {
 
   useEffect(() => {
     patchRef.current = patch
+    // Ahead of the engine, so the first note already has it. A failure is reported there.
+    if (patch.carrier.source === 'additive') loadAdditive(Tone.getContext()).catch(() => {})
     engineRef.current?.setPatch(patch)
   }, [patch])
 

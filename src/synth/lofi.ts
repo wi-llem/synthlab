@@ -1,6 +1,7 @@
 import * as Tone from 'tone'
 // Not re-exported from the package root; same module Tone's own effects extend.
 import { Effect, type EffectOptions } from 'tone/build/esm/effect/Effect.js'
+import { loadWorklet } from './worklet'
 
 // The lo-fi effects. Both are Tone effects (so they get a wet/dry mix and fit
 // the chain like the others), built from raw Web Audio nodes inside.
@@ -29,8 +30,7 @@ const filter = (ctx: BaseAudioContext, type: BiquadFilterType, frequency: number
 
 const CRUSHER = 'synthlab-crusher'
 
-// Plain JS, loaded from a blob so it needs no build step. The sample-and-hold
-// phase is fractional, so the Rate knob sweeps smoothly instead of jumping
+// The sample-and-hold phase is fractional, so the Rate knob sweeps smoothly instead of jumping
 // between whole-sample steps.
 const CRUSHER_SOURCE = `
 class CrusherProcessor extends AudioWorkletProcessor {
@@ -75,21 +75,7 @@ class CrusherProcessor extends AudioWorkletProcessor {
 registerProcessor('${CRUSHER}', CrusherProcessor)
 `
 
-// Tone's own addAudioWorkletModule only ever loads one module per context (it
-// caches a single promise), so a second module would silently never load.
-const loaded = new WeakMap<BaseAudioContext, Promise<void>>()
-let crusherUrl: string | undefined
-
-function loadCrusher(ctx: BaseAudioContext): Promise<void> {
-  let p = loaded.get(ctx)
-  if (!p) {
-    if (!ctx.audioWorklet) return Promise.reject(new Error('AudioWorklet needs a secure context (https or localhost)'))
-    crusherUrl ??= URL.createObjectURL(new Blob([CRUSHER_SOURCE], { type: 'application/javascript' }))
-    p = ctx.audioWorklet.addModule(crusherUrl)
-    loaded.set(ctx, p)
-  }
-  return p
-}
+const loadCrusher = (ctx: BaseAudioContext) => loadWorklet(ctx, CRUSHER, CRUSHER_SOURCE)
 
 /** Fewer bits and a lower sample rate: the grit and aliasing of old samplers and game consoles. */
 export class Crusher extends Effect<EffectOptions> {
