@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { WAVES, type Envelope, type Wave } from '../synth/patch'
 import { knobFor, type EnvPath } from '../synth/modTargets'
@@ -8,17 +8,35 @@ import type { Explainer } from './explainers'
 import { fmt } from './format'
 import { Knob } from './Knob'
 import { Sheet } from './PresetBar'
-import { KnobScope } from '../midiLearn'
+import { KnobScope, useMidiLearnContext } from '../midiLearn'
+import { isCollapsed, saveCollapsed } from './collapsed'
+import { useLfoPick } from './lfoPick'
 
 export function Card({ title, children, right, className, info }: { title: string; children: ReactNode; right?: ReactNode; className?: string; info?: Explainer }) {
   const [accent, setAccent] = useState<string | null>(null)
   const self = useRef<HTMLElement>(null)
+  const bodyId = useId()
+  const [collapsed, setCollapsed] = useState(() => isCollapsed(title))
+  // While a knob is being chosen every card is open, or folded knobs couldn't be tapped.
+  const choosing = [useMidiLearnContext()?.learning, useLfoPick()?.picking].some(Boolean)
+  const open = choosing || !collapsed
+  const toggle = () => {
+    setCollapsed(!collapsed)
+    saveCollapsed(title, !collapsed)
+  }
   // The sheet is portalled out of the card, so it can't inherit the panel's accent colour; read it at open time instead.
   const explain = () => setAccent(self.current ? getComputedStyle(self.current).getPropertyValue('--accent') : '')
   return (
-    <section ref={self} className={`card ${className ?? ''}`}>
+    <section ref={self} className={`card ${className ?? ''}${open ? '' : ' collapsed'}`}>
       <header className="card-head">
-        <h3>{title}</h3>
+        <h3>
+          <button type="button" className="card-toggle" aria-expanded={open} aria-controls={bodyId} disabled={choosing} onClick={toggle}>
+            <svg viewBox="0 0 12 12" className="card-chevron" aria-hidden>
+              <path d="M2.5 4.5 L6 8 L9.5 4.5" />
+            </svg>
+            {title}
+          </button>
+        </h3>
         {(right || info) && (
           <div className="card-head-right">
             {right}
@@ -32,7 +50,8 @@ export function Card({ title, children, right, className, info }: { title: strin
           </div>
         )}
       </header>
-      <div className="card-body">
+      {/* Hidden rather than unmounted: MIDI controllers keep driving the knobs of a folded card. */}
+      <div id={bodyId} className="card-body" hidden={!open}>
         <KnobScope value={title}>{children}</KnobScope>
       </div>
       {/* Portalled to <body>, like the app's other sheets, so no card or panel styling (a switched-off card's dimming, say) can leak into it. */}

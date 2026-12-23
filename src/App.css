@@ -258,12 +258,60 @@
   margin-bottom: 8px;
 }
 
+.card.collapsed {
+  padding-bottom: 10px;
+}
+
+.card.collapsed .card-head {
+  margin-bottom: 0;
+}
+
 .card-head h3 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--accent);
+}
+
+/* Fills the header's free width, and with its padding is tall enough for a finger. */
+.card-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  margin: -5px 0;
+  padding: 0;
+  height: 38px;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  color: inherit;
+}
+
+.card-toggle:disabled {
+  opacity: 1;
+}
+
+.card-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+
+.card.collapsed .card-chevron {
+  transform: rotate(-90deg);
 }
 
 .card-head-right {
@@ -369,7 +417,11 @@
   }
 }
 
-.card-body {
+.card-body[hidden] {
+  display: none;
+}
+
+.card-body:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 10px;

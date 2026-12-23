@@ -3,6 +3,7 @@ import {
   DEFAULT_PATCH as D,
   FX_DEFAULTS,
   FX_TYPES,
+  LFO_KEYS,
   MAX_FX,
   newFx,
   type Algorithm,
@@ -12,6 +13,7 @@ import {
   type FxType,
   type Lfo,
   type LfoDest,
+  type LfoKey,
   type Patch,
   type VoiceMode,
 } from '../synth/patch'
@@ -19,8 +21,9 @@ import { knobFor, modTarget } from '../synth/modTargets'
 import { Card, EnvelopeEditor, Knobs, Segmented, Toggle, WavePicker } from './controls'
 import { EXPLAINERS, FX_EXPLAINERS, FX_ORDER_TIP, op3Explainer, type Explainer } from './explainers'
 import { fmt } from './format'
+import { saveCollapsed } from './collapsed'
 import { Knob } from './Knob'
-import { useLfoPick, type LfoKey } from './lfoPick'
+import { lfoName, useLfoPick } from './lfoPick'
 import { Sheet } from './PresetBar'
 
 export type Edit = (change: (draft: Patch) => void) => void
@@ -164,7 +167,8 @@ const DEST_OPTIONS: { value: LfoDest; label: string; title: string }[] = [
   { value: 'knob', label: 'Knob', title: 'Any knob on the FM, Filter and Amp panels' },
 ]
 
-function LfoCard({ id, title, lfo, set }: { id: LfoKey; title: string; lfo: Lfo; set: (change: (l: Lfo) => void) => void }) {
+function LfoCard({ id, lfo, set }: { id: LfoKey; lfo: Lfo; set: (change: (l: Lfo) => void) => void }) {
+  const title = lfoName(id)
   const pick = useLfoPick()
   const chooseDest = (v: LfoDest) => {
     // Without a knob to move there is nothing to switch to until one is picked.
@@ -198,8 +202,9 @@ function LfoCard({ id, title, lfo, set }: { id: LfoKey; title: string; lfo: Lfo;
 export function LfoSection({ patch: p, edit }: Props) {
   return (
     <>
-      <LfoCard id="lfo1" title="LFO 1" lfo={p.lfo1} set={(c) => edit((d) => c(d.lfo1))} />
-      <LfoCard id="lfo2" title="LFO 2" lfo={p.lfo2} set={(c) => edit((d) => c(d.lfo2))} />
+      {LFO_KEYS.map((k) => (
+        <LfoCard key={k} id={k} lfo={p[k]} set={(c) => edit((d) => c(d[k]))} />
+      ))}
     </>
   )
 }
@@ -213,6 +218,9 @@ const FX_INFO: Record<FxType, { label: string; about: string }> = {
   delay: { label: 'Delay', about: 'Echoes, mono or ping-pong' },
   reverb: { label: 'Reverb', about: 'Room and space' },
 }
+
+/** The title of the nth effect of a type. */
+const fxTitle = (type: FxType, n: number) => (n > 1 ? `${FX_INFO[type].label} ${n}` : FX_INFO[type].label)
 
 const withOrderTip = (e: Explainer): Explainer => ({ ...e, tip: e.tip ? `${e.tip} ${FX_ORDER_TIP}` : FX_ORDER_TIP })
 
@@ -338,7 +346,7 @@ export function FxSection({ patch: p, edit }: Props) {
         // The first of a type keeps the plain name, so it keeps the MIDI learn
         // IDs ("<Card title>/<label>") the fixed effect cards had.
         const n = (seen[fx.type] = (seen[fx.type] ?? 0) + 1)
-        const title = n > 1 ? `${FX_INFO[fx.type].label} ${n}` : FX_INFO[fx.type].label
+        const title = fxTitle(fx.type, n)
         const set: SetFx<Fx> = (change) =>
           editList((l) => {
             const f = l.find((x) => x.id === fx.id)
@@ -375,6 +383,9 @@ export function FxSection({ patch: p, edit }: Props) {
       {adding && (
         <AddEffectSheet
           onAdd={(t) => {
+            // A new effect starts open, even if one with its name was folded before.
+            const n = list.filter((f) => f.type === t).length + 1
+            saveCollapsed(fxTitle(t, n), false)
             editList((l) => void l.push(newFx(t, l)))
             setAdding(false)
           }}

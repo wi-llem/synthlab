@@ -40,6 +40,7 @@ src/
 │   ├── controls.tsx      Shared controls: Card (with its info button), Segmented, Toggle, WavePicker, EnvelopeEditor
 │   ├── explainers.ts     The text behind each card's info button: a summary and one entry per control
 │   ├── Knob.tsx          Knob control (drag, wheel, arrow keys, double-tap to reset)
+│   ├── collapsed.ts      Which cards are folded, remembered by card title
 │   ├── lfoPick.ts        Context for picking the knob an LFO moves
 │   ├── WaveEditor.tsx    Custom waveform editor: draw a cycle or drag harmonic bars
 │   ├── Keyboard.tsx      Multitouch on-screen keyboard and computer-keyboard input

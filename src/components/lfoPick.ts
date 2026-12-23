@@ -1,7 +1,9 @@
 import { createContext, useContext } from 'react'
 import type { ModTarget } from '../synth/modTargets'
+import { LFO_KEYS, type LfoKey } from '../synth/patch'
 
-export type LfoKey = 'lfo1' | 'lfo2'
+/** "LFO 3" */
+export const lfoName = (k: LfoKey) => `LFO ${LFO_KEYS.indexOf(k) + 1}`
 
 /** Picking the knob an LFO moves: while it's on, tapping a knob chooses it instead of turning it. */
 export interface LfoPick {

@@ -1,7 +1,7 @@
 import * as Tone from 'tone'
 import { createFxUnit, fxShape, type FxUnit } from './effects'
 import { modTarget, readTarget, withTarget, type ModTarget } from './modTargets'
-import type { Envelope, FilterType, Lfo, Patch, StandardWave, Wave } from './patch'
+import { LFO_KEYS, type Envelope, type FilterType, type Lfo, type Patch, type StandardWave, type Wave } from './patch'
 import { fromPos, toPos, valueAt } from './scale'
 import { coef, HARMONICS, synthesize, type Harmonics } from './waveshape'
 
@@ -24,7 +24,7 @@ import { coef, HARMONICS, synthesize, type Harmonics } from './waveshape'
  *
  * Voices are built from plain Web Audio nodes, because an AudioParam sums its
  * own value with everything connected to it: that is exactly "base value +
- * envelope + LFO". The two LFOs are shared by all voices: each feeds a bus
+ * envelope + LFO". The LFOs are shared by all voices: each feeds a bus
  * (pitch in cents, cutoff in cents, FM index), and every voice connects the
  * buses to its parameters. Tone.js provides the effects.
  *
@@ -575,7 +575,7 @@ export class SynthEngine {
     this.vibrato.connect(this.vibratoDepth).connect(this.pitchBus)
     this.vibrato.start()
 
-    this.lfos = [0, 1].map(() => {
+    this.lfos = LFO_KEYS.map(() => {
       const osc = ctx.createOscillator()
       const out = ctx.createGain()
       out.gain.value = 0
@@ -619,10 +619,12 @@ export class SynthEngine {
     this.master.gain.rampTo(p.master * p.master, 0.03)
 
     // LFOs
-    const ampDepth = [p.lfo1, p.lfo2].reduce((sum, l) => sum + (l.dest === 'amp' ? l.depth : 0), 0)
+    const ampDepth = LFO_KEYS.reduce((sum, k) => sum + (p[k].dest === 'amp' ? p[k].depth : 0), 0)
     smooth(this.ampMod.gain, 1 - Math.min(1, ampDepth) / 2, t)
     this.syncModChains(p, t)
-    ;[p.lfo1, p.lfo2].forEach((cfg, i) => this.applyLfo(this.lfos[i], cfg, t))
+    // Several tremolos share the full range, or together they'd swing past silence and past full level.
+    const ampShare = 1 / Math.max(1, ampDepth)
+    LFO_KEYS.forEach((k, i) => this.applyLfo(this.lfos[i], p[k], t, ampShare))
 
     this.syncEffects(p)
   }
@@ -720,7 +722,8 @@ export class SynthEngine {
   private syncModChains(p: Patch, t: number) {
     this.liveTargets = new Set()
     const wanted = new Set<ModTarget>()
-    for (const l of [p.lfo1, p.lfo2]) {
+    for (const k of LFO_KEYS) {
+      const l = p[k]
       if (l.dest !== 'knob' || !l.target || modTarget(l.target).perNote) continue
       this.liveTargets.add(l.target)
       if (l.depth > 0 && (p.op3.on || !l.target.startsWith('op3.'))) wanted.add(l.target)
@@ -783,7 +786,8 @@ export class SynthEngine {
   notePatch(t: number): Patch {
     const p = this.patch
     const moves = new Map<ModTarget, number>()
-    ;[p.lfo1, p.lfo2].forEach((cfg, i) => {
+    LFO_KEYS.forEach((k, i) => {
+      const cfg = p[k]
       if (cfg.dest !== 'knob' || !cfg.target || cfg.depth === 0 || !modTarget(cfg.target).perNote) return
       const l = this.lfos[i]
       const cycles = l.phase + l.rate * (t - l.at)
@@ -798,7 +802,7 @@ export class SynthEngine {
     return out
   }
 
-  private applyLfo(l: LfoNodes, cfg: Lfo, t: number) {
+  private applyLfo(l: LfoNodes, cfg: Lfo, t: number, ampShare: number) {
     this.applyWave(l.osc, cfg.wave, cfg.shape)
     smooth(l.osc.frequency, cfg.rate, t, 0.03)
     if (l.rate !== cfg.rate) {
@@ -818,7 +822,7 @@ export class SynthEngine {
       pitch: d * d * 1200, // cents
       cutoff: d * 4800, // cents
       index: d * 10, // FM index
-      amp: d / 2,
+      amp: (d / 2) * ampShare,
       pan: d,
       knob: d, // the shaper's input spans 2, so full depth is half the knob's travel each way
     }

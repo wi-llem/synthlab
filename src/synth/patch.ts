@@ -15,6 +15,10 @@ export type FilterType = (typeof FILTER_TYPES)[number]
 export const LFO_DESTS = ['off', 'pitch', 'cutoff', 'index', 'amp', 'pan', 'knob'] as const
 export type LfoDest = (typeof LFO_DESTS)[number]
 
+/** The LFOs in a patch. To add one, add it here and to DEFAULT_PATCH. */
+export const LFO_KEYS = ['lfo1', 'lfo2', 'lfo3', 'lfo4', 'lfo5'] as const
+export type LfoKey = (typeof LFO_KEYS)[number]
+
 // How operator 3 is wired in:
 //   stack     op3 → modulator → carrier (op3 makes the modulator's waveform richer)
 //   parallel  op3 + modulator → carrier (two independent sets of sidebands)
@@ -70,7 +74,7 @@ export interface Lfo {
   target: ModTarget | null // the knob it moves when dest is 'knob'
 }
 
-export interface Patch {
+export interface Patch extends Record<LfoKey, Lfo> {
   name: string
   carrier: {
     wave: Wave
@@ -119,8 +123,6 @@ export interface Patch {
     mode: VoiceMode
     glide: number // seconds (mono/legato)
   }
-  lfo1: Lfo
-  lfo2: Lfo
   fx: Fx[] // in signal-chain order
   master: number // 0..1
 }
@@ -167,6 +169,9 @@ export const DEFAULT_PATCH: Patch = {
   voice: { mode: 'poly', glide: 0.08 },
   lfo1: { wave: 'sine', shape: SINE_SHAPE, rate: 5, depth: 0, dest: 'pitch', target: null },
   lfo2: { wave: 'triangle', shape: SINE_SHAPE, rate: 0.5, depth: 0, dest: 'cutoff', target: null },
+  lfo3: { wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'off', target: null },
+  lfo4: { wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'off', target: null },
+  lfo5: { wave: 'sine', shape: SINE_SHAPE, rate: 1, depth: 0, dest: 'off', target: null },
   fx: [{ id: 'reverb1', type: 'reverb', on: true, ...FX_DEFAULTS.reverb }],
   master: 0.8,
 }
@@ -352,8 +357,7 @@ export function normalizePatch(input: unknown): Patch {
       mode: oneOf(vo?.mode, VOICE_MODES, d.voice.mode),
       glide: clamp(vo?.glide, 0, 2, d.voice.glide),
     },
-    lfo1: lfo(p?.lfo1, d.lfo1),
-    lfo2: lfo(p?.lfo2, d.lfo2),
+    ...(Object.fromEntries(LFO_KEYS.map((k) => [k, lfo(p?.[k], d[k])])) as Record<LfoKey, Lfo>),
     fx: normalizeFxList(p?.fx),
     master: clamp(p?.master, 0, 1, d.master),
   }

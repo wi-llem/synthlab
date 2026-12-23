@@ -8,7 +8,7 @@ import { SequencerPanel } from './components/Sequencer'
 import { Settings } from './components/Settings'
 import { AmpSection, FilterSection, FxSection, LfoSection, OscSection } from './components/Sections'
 import { Segmented } from './components/controls'
-import { LfoPickProvider, type LfoKey, type LfoPick } from './components/lfoPick'
+import { lfoName, LfoPickProvider, type LfoPick } from './components/lfoPick'
 import { HeldNotes } from './heldNotes'
 import { useMidi } from './midi'
 import { knobName, MidiLearnProvider, useMidiLearn } from './midiLearn'
@@ -16,7 +16,7 @@ import { usePatchHistory } from './patchHistory'
 import { loadCurrent, loadUserPatches, patchFromHash, saveCurrent, saveUserPatches, shareUrl, type CurrentState } from './storage'
 import { SynthEngine } from './synth/engine'
 import { modTarget, type ModTarget } from './synth/modTargets'
-import { DEFAULT_PATCH, patchesEqual, type Patch } from './synth/patch'
+import { DEFAULT_PATCH, patchesEqual, type LfoKey, type Patch } from './synth/patch'
 import { FACTORY_PRESETS, PRESET_GROUPS } from './synth/presets'
 
 const TABS = [
@@ -273,7 +273,7 @@ export default function App() {
         // At depth 0 picking a knob would seem to do nothing.
         if (l.depth === 0) l.depth = 0.25
       })
-      setToast(`${picking === 'lfo1' ? 'LFO 1' : 'LFO 2'} → ${modTarget(target).name}`)
+      setToast(`${lfoName(picking)} → ${modTarget(target).name}`)
       setPicking(null)
       selectTab('lfo')
     },
@@ -404,7 +404,7 @@ export default function App() {
       )}
       {picking && (
         <div className="learn-bar pick-bar" role="status">
-          <span>Tap a knob for {picking === 'lfo1' ? 'LFO 1' : 'LFO 2'} to move</span>
+          <span>Tap a knob for {lfoName(picking)} to move</span>
           <button type="button" onClick={() => setPicking(null)}>
             Cancel
           </button>

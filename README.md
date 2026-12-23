@@ -1,13 +1,13 @@
 # SynthLab
 
-A mobile-first FM synthesizer you design yourself, in the browser. Pick waveforms, set up a two-operator FM voice, shape it with a resonant filter, envelopes, two LFOs and an effects chain, then save it or share it as a link. No sequencing or recording: it's an instrument to play.
+A mobile-first FM synthesizer you design yourself, in the browser. Pick waveforms, set up a two-operator FM voice, shape it with a resonant filter, envelopes, five LFOs and an effects chain, then save it or share it as a link. No sequencing or recording: it's an instrument to play.
 
 ## Features
 
 - **FM voice**: carrier (sine/triangle/square/saw, octave, up to 4 detuned unison voices, noise) modulated by a second oscillator with its own waveform, frequency ratio (×0.25 to ×16, plus fine tune), modulation index and modulation envelope.
 - **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB/oct, resonance, key tracking and a bipolar envelope.
 - **Amp**: ADSR envelope, velocity sensitivity, and poly, mono or legato voice modes with glide.
-- **2 LFOs**: four waveforms, each routable to pitch (vibrato), filter cutoff, FM index, amplitude (tremolo), pan, or any knob on the FM, Filter and Amp panels: choose **Knob**, then tap the one to move. Settings that only matter when a note starts (envelopes, glide, octave…) take the LFO's value at that moment.
+- **5 LFOs**: four waveforms, each routable to pitch (vibrato), filter cutoff, FM index, amplitude (tremolo), pan, or any knob on the FM, Filter and Amp panels: choose **Knob**, then tap the one to move. Settings that only matter when a note starts (envelopes, glide, octave…) take the LFO's value at that moment.
 - **Effects**: drive, chorus, phaser, delay (mono or ping-pong) and reverb.
 - **20 factory presets** in five groups: keys, bells & mallets, bass, leads, pads & FX.
 - **Your patches**: save them in the browser (`localStorage`); **Share** copies a link that carries the whole patch in its URL hash.
@@ -17,7 +17,7 @@ A mobile-first FM synthesizer you design yourself, in the browser. Pick waveform
 - **MIDI learn**: tap **Learn** (top bar, or in the settings), tap a knob, then move a knob or slider on your MIDI device: it now turns that knob. Assignments are kept across sounds and visits, and are listed (and removed) in the settings.
 - A scope of the output, a stop-all button, and a setting for the audio buffer size (⚙): phones default to a larger buffer, for fewer dropouts at a few milliseconds more latency.
 
-Knobs respond to vertical (or horizontal) drags, the mouse wheel and the arrow keys. Hold Shift for fine steps. Double-tap a knob to reset it.
+Knobs respond to vertical (or horizontal) drags, the mouse wheel and the arrow keys. Hold Shift for fine steps. Double-tap a knob to reset it. Tap a card's title to fold or unfold it; folded cards stay folded on your next visit.
 
 ## Development
 
@@ -52,6 +52,6 @@ modulator ─► mod envelope ─► index (Hz of deviation) ─► carrier.freq
 carriers + noise ─► filter (1–2 biquads) ─► amp envelope ─► voice bus
 ```
 
-The filter envelope and cutoff LFO drive the biquads' `detune` (in cents), so their sweeps are exponential. The two LFOs are shared by all voices: each feeds a bus (pitch, cutoff or FM index) that every voice connects to its parameters, or modulates the global tremolo gain or panner directly. An LFO pointed at a knob goes through a `WaveShaper` holding that knob's scale, so it moves the way turning the knob would and stops at its ends. After the voices, [Tone.js](https://tonejs.github.io/) runs the effects (drive → chorus → phaser → delay → reverb), then a master gain and a limiter. Only effects that are on are in the signal path: one left in with its mix at 0 still costs its full processing, which on a phone is enough to make the audio crackle.
+The filter envelope and cutoff LFO drive the biquads' `detune` (in cents), so their sweeps are exponential. The LFOs are shared by all voices: each feeds a bus (pitch, cutoff or FM index) that every voice connects to its parameters, or modulates the global tremolo gain or panner directly. An LFO pointed at a knob goes through a `WaveShaper` holding that knob's scale, so it moves the way turning the knob would and stops at its ends. After the voices, [Tone.js](https://tonejs.github.io/) runs the effects (drive → chorus → phaser → delay → reverb), then a master gain and a limiter. Only effects that are on are in the signal path: one left in with its mix at 0 still costs its full processing, which on a phone is enough to make the audio crackle.
 
 The audio graph is created on the first tap or key press, since browsers only start audio after a user gesture. On iOS the page asks for the `playback` audio session, so it plays even with the silent switch on (Safari 17+).
