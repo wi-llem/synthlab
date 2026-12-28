@@ -43,6 +43,16 @@ export function Keyboard({ onNoteOn, onNoteOff, externalNotes }: Props) {
     return () => ro.disconnect()
   }, [])
 
+  // Android buzzes when a key is held, as for any long press. Only cancelling the
+  // touch itself stops that, and React's own touchstart listeners are passive.
+  useEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const cancel = (e: TouchEvent) => e.preventDefault()
+    el.addEventListener('touchstart', cancel, { passive: false })
+    return () => el.removeEventListener('touchstart', cancel)
+  }, [])
+
   const low = 12 * (octave + 1) // MIDI note of the lowest C
   const keys: { note: number; black: boolean; whiteIndex: number }[] = []
   let wi = 0
