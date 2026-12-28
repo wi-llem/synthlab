@@ -50,7 +50,10 @@ src/
 │   ├── Scope.tsx         Output oscilloscope
 │   └── format.ts         Value formatters for knob labels
 ├── App.css, index.css    Styles
-public/                   Static assets (favicon)
+pwa/
+├── sw.js                 Service worker: page from the network first, other files from the cache; only in builds
+└── plugin.ts             Vite plugin that emits sw.js with the list of built files and a version hash
+public/                   Static assets: favicon, web app manifest, app icons (all precached for offline use)
 .github/workflows/        GitHub Pages deploy on push to main
 ```
 

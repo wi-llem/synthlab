@@ -15,6 +15,7 @@ A mobile-first FM synthesizer you design yourself, in the browser. Pick waveform
 - **Playing**: a multitouch keyboard. Touch lower on a key for a louder note, slide across keys for a glissando, and use −/+ to change octave. On a computer, keys `A W S E D F T G Y H U J K O L P` play a chromatic run from C and `Z`/`X` change octave.
 - **MIDI**: turn it on in the settings (⚙) to play from MIDI keyboards, with velocity, sustain pedal, pitch bend (±2, 7 or 12 semitones), mod wheel (vibrato) and all-notes-off. Pick one device or all, one channel or all; devices plugged in later are picked up at once. Needs a browser with Web MIDI: Chrome, Edge, Opera or Firefox, not Safari or iOS.
 - **MIDI learn**: tap **Learn** (top bar, or in the settings), tap a knob, then move a knob or slider on your MIDI device: it now turns that knob. Assignments are kept across sounds and visits, and are listed (and removed) in the settings.
+- **Installable**: it's a PWA, so it runs as an app in its own window, also offline. On Android, open the site in Chrome and choose ⋮ → **Add to Home screen** → **Install**.
 - A scope of the output, a stop-all button, and a setting for the audio buffer size (⚙): phones default to a larger buffer, for fewer dropouts at a few milliseconds more latency.
 
 Knobs respond to vertical (or horizontal) drags, the mouse wheel and the arrow keys. Hold Shift for fine steps. Double-tap a knob to reset it. Tap a card's title to fold or unfold it; folded cards stay folded on your next visit.
@@ -43,6 +44,7 @@ The app is static: serve `dist/` from any web server. Pushes to `main` deploy it
 | `src/midiLearn.ts` | MIDI learn: which controller (CC) drives which knob, and the context knobs register with. |
 | `src/patchHistory.ts` | The patch being edited, with undo and redo. |
 | `src/storage.ts` | Saved patches, the current patch, share links. |
+| `pwa/` | The service worker (offline start), and the Vite plugin that gives it the list of built files. |
 | `src/components/` | Knob, controls, the section panels, keyboard, preset bar, scope. |
 
 Each voice is built from plain Web Audio nodes, because an `AudioParam` sums its own value with everything connected to it, which gives "base value + envelope + LFO" directly:
